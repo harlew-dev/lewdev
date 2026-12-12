@@ -252,3 +252,23 @@ export {
   verifyReleaseSignature,
   writeUpdateState,
 } from "./update.js";
+export type {
+  ForwardBind,
+  ForwardDeps,
+  PortForward,
+  StartForwardOptions,
+} from "./port-forward.js";
+export {
+  buildForwardArgs,
+  FORWARD_BIND_HOSTS,
+  formatForwardAddress,
+  getForwardsPath,
+  listForwards,
+  parseForwardBind,
+  parseForwardSpec,
+  PortForwardError,
+  preferredLocalPort,
+  startForward,
+  stopAllForwards,
+  stopForward,
+} from "./port-forward.js";

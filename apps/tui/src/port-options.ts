@@ -1,6 +1,6 @@
-import type { PortVisibility } from "@lewdev/core";
+import type { ForwardBind, PortVisibility } from "@lewdev/core";
 
-export type PortProtocol = "http" | "tcp";
+export type PortProtocol = "http" | "tcp" | "local";
 
 export interface PortProtocolOption {
   value: PortProtocol;
@@ -26,9 +26,22 @@ const TCP_PROTOCOL_OPTION: PortProtocolOption = {
   description: "Open a raw TCP port that clients reach as a host and port.",
 };
 
+const LOCAL_PROTOCOL_OPTION: PortProtocolOption = {
+  value: "local",
+  label: "Local (this computer)",
+  description:
+    "Forward the port to this computer over private SSH. Nothing is exposed on the gateway.",
+};
+
 export const PORT_PROTOCOL_OPTIONS: PortProtocolOption[] = [
   HTTP_PROTOCOL_OPTION,
   TCP_PROTOCOL_OPTION,
+  LOCAL_PROTOCOL_OPTION,
+];
+
+export const FORWARD_BIND_OPTIONS: ReadonlyArray<{ id: ForwardBind; label: string }> = [
+  { id: "localhost", label: "This computer" },
+  { id: "lan", label: "Local network" },
 ];
 
 const PUBLIC_OPTION: PortVisibilityOption = {
@@ -46,6 +59,9 @@ const PRIVATE_OPTION: PortVisibilityOption = {
 export const PORT_VISIBILITY_OPTIONS: PortVisibilityOption[] = [PUBLIC_OPTION, PRIVATE_OPTION];
 
 export function protocolOption(value: PortProtocol): PortProtocolOption {
+  if (value === "local") {
+    return LOCAL_PROTOCOL_OPTION;
+  }
   return value === "tcp" ? TCP_PROTOCOL_OPTION : HTTP_PROTOCOL_OPTION;
 }
 

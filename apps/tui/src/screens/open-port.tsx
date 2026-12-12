@@ -1,9 +1,10 @@
-import type { PortVisibility } from "@lewdev/core";
+import type { ForwardBind, PortVisibility } from "@lewdev/core";
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { useEffect, useRef } from "react";
 
-import { Field, FormButton, Panel } from "../components";
+import { Field, FormButton, Panel, SegmentedRow } from "../components";
 import {
+  FORWARD_BIND_OPTIONS,
   PORT_PROTOCOL_OPTIONS,
   PORT_VISIBILITY_OPTIONS,
   type PortProtocol,
@@ -15,11 +16,23 @@ import {
 import { colors } from "../theme";
 
 export interface PortFormValues {
-  field: "protocol" | "port" | "visibility" | "submit";
+  field: "protocol" | "port" | "localPort" | "bind" | "visibility" | "submit";
   port: string;
   protocol: PortProtocol;
   visibility: PortVisibility;
+  /** Local forwards only. Blank picks the sandbox port, or the next free one. */
+  localPort: string;
+  bind: ForwardBind;
 }
+
+export const EMPTY_PORT_FORM: PortFormValues = {
+  field: "protocol",
+  port: "",
+  protocol: "http",
+  visibility: "public",
+  localPort: "",
+  bind: "localhost",
+};
 
 interface OpenPortScreenProps {
   form: PortFormValues;
@@ -45,6 +58,7 @@ export function OpenPortScreen({
     ? (PORT_VISIBILITY_OPTIONS[visibilityMenuIndex] ?? PORT_VISIBILITY_OPTIONS[0])
     : visibilityOption(form.visibility);
   const scrollRef = useRef<ScrollBoxRenderable | null>(null);
+  const local = form.protocol === "local";
 
   useEffect(() => {
     scrollRef.current?.scrollChildIntoView(`open-port-${form.field}`, { align: "nearest" });
@@ -53,7 +67,11 @@ export function OpenPortScreen({
   return (
     <scrollbox ref={scrollRef} flexGrow={1} flexShrink={1} width="100%" scrollY>
       <Panel title="Open port" width={72}>
-        <text fg={colors.text}>Expose a port on the sandbox through the AerolVM gateway.</text>
+        <text fg={colors.text}>
+          {local
+            ? "Forward a sandbox port to this computer over lewdev's private SSH connection."
+            : "Expose a port on the sandbox through the AerolVM gateway."}
+        </text>
         <box flexDirection="column" gap={1}>
           <box id="open-port-protocol" flexDirection="column" gap={1}>
             <Field
@@ -99,12 +117,50 @@ export function OpenPortScreen({
           </box>
           <box id="open-port-port">
             <Field
-              label="Port"
+              label={local ? "Sandbox port" : "Port"}
               value={form.port}
               active={form.field === "port"}
-              placeholder="8080"
+              placeholder={local ? "3000" : "8080"}
             />
           </box>
+          {local ? (
+            <>
+              <box id="open-port-localPort" flexDirection="column">
+                <Field
+                  label="Local port"
+                  value={form.localPort}
+                  active={form.field === "localPort"}
+                  placeholder="same, or next free"
+                />
+                <text fg={colors.muted} wrapMode="word">
+                  The port on this computer, e.g. sandbox 80 → local 8000. Leave blank to use the
+                  sandbox port, or the next free one.
+                </text>
+              </box>
+              <box id="open-port-bind" flexDirection="column" gap={1}>
+                <SegmentedRow
+                  label="Reachable from"
+                  options={FORWARD_BIND_OPTIONS}
+                  selected={form.bind}
+                  active={form.field === "bind"}
+                  labelWidth={16}
+                />
+                {form.bind === "lan" ? (
+                  <text fg={colors.warning} wrapMode="word">
+                    Devices on your local network can connect to this port, with no login.
+                  </text>
+                ) : (
+                  <text fg={colors.muted} wrapMode="word">
+                    Only programs on this computer can connect (127.0.0.1).
+                  </text>
+                )}
+              </box>
+              <text fg={colors.muted} wrapMode="word">
+                The forward keeps running in the background after lewdev closes. Stop it from Ports
+                or with `lewdev forward stop`.
+              </text>
+            </>
+          ) : null}
           {form.protocol === "http" ? (
             <box id="open-port-visibility" flexDirection="column" gap={1}>
               <Field
@@ -152,7 +208,10 @@ export function OpenPortScreen({
         ) : null}
 
         <box id="open-port-submit">
-          <FormButton label="Open port" active={form.field === "submit"} />
+          <FormButton
+            label={local ? "Start forward" : "Open port"}
+            active={form.field === "submit"}
+          />
         </box>
       </Panel>
     </scrollbox>

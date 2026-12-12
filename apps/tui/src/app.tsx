@@ -8,6 +8,12 @@ import {
   type AuthorizedKey,
   backgroundUpdateCheck,
   cleanupDirectSsh,
+  formatForwardAddress,
+  listForwards,
+  type PortForward,
+  startForward,
+  stopAllForwards,
+  stopForward,
   completeRemotePath,
   type ConfigSource,
   type CreateSandboxInput,
@@ -177,6 +183,7 @@ import {
   BusyLine,
   Header,
   HomeTabs,
+  ForwardsBar,
   KeyHints,
   ToastLine,
   type ToastMessage,
@@ -310,7 +317,7 @@ import { ForgetHostScreen } from "./screens/forget-host";
 import { HelpScreen } from "./screens/help";
 import { ListScreen } from "./screens/list";
 import { NewSnapshotScreen } from "./screens/new-snapshot";
-import { OpenPortScreen, type PortFormValues } from "./screens/open-port";
+import { EMPTY_PORT_FORM, OpenPortScreen, type PortFormValues } from "./screens/open-port";
 import { PORT_PROTOCOL_OPTIONS, PORT_VISIBILITY_OPTIONS, portAddress } from "./port-options";
 import { PortsScreen } from "./screens/ports";
 import { RemoveSshKeyScreen } from "./screens/remove-ssh-key";
@@ -415,6 +422,9 @@ function nextField<T>(fields: [T, ...T[]], current: T, delta: number): T {
 
 /** TCP ports have no visibility choice. */
 function portFields(form: PortFormValues): [PortFormValues["field"], ...PortFormValues["field"][]] {
+  if (form.protocol === "local") {
+    return ["protocol", "port", "localPort", "bind", "submit"];
+  }
   return form.protocol === "tcp"
     ? ["protocol", "port", "submit"]
     : ["protocol", "port", "visibility", "submit"];
@@ -599,6 +609,22 @@ export function App() {
   const [portSelected, setPortSelected] = useState(0);
   const [portForm, setPortForm] = useState<PortFormValues | null>(null);
   const [portFormError, setPortFormError] = useState<string | null>(null);
+  const [forwards, setForwards] = useState<PortForward[]>([]);
+  const refreshForwards = useCallback(async () => {
+    try {
+      const next = await listForwards();
+      setForwards((previous) =>
+        JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
+      );
+    } catch {
+      // The bar is informational; a broken forwards file just hides it.
+    }
+  }, []);
+  useEffect(() => {
+    void refreshForwards();
+    const timer = setInterval(() => void refreshForwards(), 3000);
+    return () => clearInterval(timer);
+  }, [refreshForwards]);
   const [protocolMenuOpen, setProtocolMenuOpen] = useState(false);
   const [protocolMenuIndex, setProtocolMenuIndex] = useState(0);
   const [visibilityMenuOpen, setVisibilityMenuOpen] = useState(false);
@@ -1465,10 +1491,15 @@ export function App() {
     void refreshAuthorizedKeys(sandboxId);
   }, [sandboxId, page.kind, refreshAuthorizedKeys]);
 
+  const pageForwards = useMemo(
+    () => (pageDetails ? forwards.filter((forward) => forward.sandboxId === pageDetails.id) : []),
+    [forwards, pageDetails],
+  );
+
   useEffect(() => {
-    const count = pageDetails?.exposedPorts.length ?? 0;
+    const count = (pageDetails?.exposedPorts.length ?? 0) + pageForwards.length;
     setPortSelected((previous) => Math.min(previous, count));
-  }, [pageDetails]);
+  }, [pageDetails, pageForwards]);
 
   useEffect(() => {
     setSshKeySelected((previous) =>
@@ -1689,7 +1720,7 @@ export function App() {
       case "forget-host":
         return buildForgetHostActions();
       case "ports": {
-        const count = pageDetails?.exposedPorts.length ?? 0;
+        const count = (pageDetails?.exposedPorts.length ?? 0) + pageForwards.length;
         return buildPortsPageActions({
           hasPorts: count > 0,
           hasSelectedPort: portSelected < count,
@@ -1760,6 +1791,7 @@ export function App() {
     domainAdded,
     networkUsage,
     auditNextCursor,
+    pageForwards.length,
   ]);
 
   const selectedActionIndex = actionIndex(actions, selectedActionId);
@@ -2064,7 +2096,7 @@ export function App() {
       case "open-port": {
         const target = pageSandbox(page);
         if (target) {
-          setPortForm({ field: "protocol", port: "", protocol: "http", visibility: "public" });
+          setPortForm({ ...EMPTY_PORT_FORM });
           setPortFormError(null);
           setProtocolMenuOpen(false);
           setProtocolMenuIndex(0);
@@ -4986,6 +5018,12 @@ export function App() {
         warnings.push(`its gateway key could not be deleted: ${describeError(error)}`);
       }
       try {
+        await stopAllForwards(target.id);
+        void refreshForwards();
+      } catch (error) {
+        warnings.push(`its local port forwards could not be stopped: ${describeError(error)}`);
+      }
+      try {
         await cleanupDirectSsh(target.id);
       } catch (error) {
         warnings.push(`its direct SSH data could not be deleted: ${describeError(error)}`);
@@ -5097,6 +5135,11 @@ export function App() {
       return;
     }
 
+    if (form.protocol === "local") {
+      await submitForward(page, form, port);
+      return;
+    }
+
     setPortFormError(null);
     setBusyMessage(`Opening ${form.protocol === "tcp" ? "TCP " : ""}port ${port}…`);
     try {
@@ -5116,12 +5159,65 @@ export function App() {
     }
   }
 
+  async function submitForward(
+    target: { id: string; label: string },
+    form: PortFormValues,
+    remotePort: number,
+  ): Promise<void> {
+    const localText = form.localPort.trim();
+    const localPort = localText ? Number(localText) : undefined;
+    if (
+      localPort !== undefined &&
+      (!Number.isInteger(localPort) || localPort < 1 || localPort > 65535)
+    ) {
+      setPortFormError("Enter a local port from 1 to 65535, or leave it blank.");
+      return;
+    }
+    setPortFormError(null);
+    setBusyMessage(`Forwarding port ${remotePort}…`);
+    try {
+      const forward = await startForward({
+        sandboxId: target.id,
+        sandboxLabel: target.label,
+        remotePort,
+        bind: form.bind,
+        ...(localPort === undefined ? {} : { localPort }),
+      });
+      await refreshForwards();
+      setPortForm(null);
+      setSelectedActionId(null);
+      setStack((previous) => popPage(previous));
+      showToast(
+        form.bind === "lan" ? "warning" : "success",
+        `Port ${remotePort} forwarded to ${formatForwardAddress(forward)}. It keeps running in the background.`,
+      );
+    } catch (error) {
+      setPortFormError(describeError(error));
+    } finally {
+      setBusyMessage(null);
+    }
+  }
+
   async function closeSelectedPort(): Promise<void> {
     if (!api || page.kind !== "ports" || !pageDetails) {
       return;
     }
     const port = pageDetails.exposedPorts[portSelected];
     if (!port) {
+      const forward = pageForwards[portSelected - pageDetails.exposedPorts.length];
+      if (!forward) {
+        return;
+      }
+      setBusyMessage(`Stopping forward to ${formatForwardAddress(forward)}…`);
+      try {
+        await stopForward({ id: forward.id });
+        await refreshForwards();
+        showToast("success", `Stopped forwarding ${formatForwardAddress(forward)}.`);
+      } catch (error) {
+        showToast("error", describeError(error));
+      } finally {
+        setBusyMessage(null);
+      }
       return;
     }
 
@@ -5480,11 +5576,15 @@ export function App() {
         }
       }
     }
-    if (page.kind === "open-port" && portForm?.field === "port") {
+    if (
+      page.kind === "open-port" &&
+      (portForm?.field === "port" || portForm?.field === "localPort")
+    ) {
       const digits = text.replace(/\D/g, "");
+      const field = portForm.field;
       if (digits) {
         setPortForm((previous) =>
-          previous ? { ...previous, port: appendText(previous.port, digits) } : previous,
+          previous ? { ...previous, [field]: appendText(previous[field], digits) } : previous,
         );
       }
     }
@@ -5721,7 +5821,7 @@ export function App() {
     }
 
     if (page.kind === "ports") {
-      const count = pageDetails?.exposedPorts.length ?? 0;
+      const count = (pageDetails?.exposedPorts.length ?? 0) + pageForwards.length;
       if (key.name === "down" || actionKey(key) === "j") {
         setPortSelected((previous) => Math.min(previous + 1, count));
         return;
@@ -6590,19 +6690,30 @@ export function App() {
       if (portForm?.field === "submit") {
         return;
       }
-      if (portForm?.field !== "port") {
+      if (portForm?.field === "bind") {
+        if (key.name === "left" || key.name === "right" || key.name === "space") {
+          setPortForm((previous) =>
+            previous
+              ? { ...previous, bind: previous.bind === "lan" ? "localhost" : "lan" }
+              : previous,
+          );
+        }
         return;
       }
+      if (portForm?.field !== "port" && portForm?.field !== "localPort") {
+        return;
+      }
+      const field = portForm.field;
       if (key.name === "backspace" || key.name === "delete") {
         setPortForm((previous) =>
-          previous ? { ...previous, port: removeLastChar(previous.port) } : previous,
+          previous ? { ...previous, [field]: removeLastChar(previous[field]) } : previous,
         );
         return;
       }
       const char = printableChar(key);
       if (char && /^\d$/.test(char)) {
         setPortForm((previous) =>
-          previous ? { ...previous, port: appendText(previous.port, char) } : previous,
+          previous ? { ...previous, [field]: appendText(previous[field], char) } : previous,
         );
       }
     }
@@ -7116,6 +7227,8 @@ export function App() {
       ];
       if (focusMenu) {
         extra.push(["enter", "open list"], ["space", "open list"]);
+      } else if (portForm?.field === "bind") {
+        extra.push(["←/→", "choose"], ["enter", "next field"]);
       } else {
         extra.push(["enter", "next field"]);
       }
@@ -7459,6 +7572,7 @@ export function App() {
       content = (
         <PortsScreen
           details={pageDetails}
+          forwards={pageForwards}
           selected={portSelected}
           loading={detailsLoading}
           error={detailsError}
@@ -7468,14 +7582,7 @@ export function App() {
     case "open-port":
       content = (
         <OpenPortScreen
-          form={
-            portForm ?? {
-              field: "protocol",
-              port: "",
-              protocol: "http",
-              visibility: "public",
-            }
-          }
+          form={portForm ?? EMPTY_PORT_FORM}
           protocolMenuOpen={protocolMenuOpen}
           protocolMenuIndex={protocolMenuIndex}
           visibilityMenuOpen={visibilityMenuOpen}
@@ -7788,6 +7895,7 @@ export function App() {
       <ToastLine toast={toast} />
       {content}
       <BusyLine message={busyMessage} frame={SPINNER_FRAMES[spinnerFrame] ?? SPINNER_FRAMES[0]} />
+      <ForwardsBar forwards={forwards} />
       <KeyHints hints={footerHints} />
       {page.kind === "sandboxes" || page.kind === "snapshots" ? (
         <UsageBar summary={usage} updateVersion={updateNotice?.latestVersion} />

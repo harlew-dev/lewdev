@@ -13,11 +13,13 @@ import {
 } from "../src/port-options";
 
 describe("port protocol", () => {
-  test("offers HTTP(S) by default and TCP", () => {
+  test("offers HTTP(S) by default, TCP and a local forward", () => {
     expect(PORT_PROTOCOL_OPTIONS.map((option) => [option.value, option.label])).toEqual([
       ["http", "HTTP(S)"],
       ["tcp", "TCP"],
+      ["local", "Local (this computer)"],
     ]);
+    expect(protocolLabel("local")).toBe("Local (this computer)");
     expect(protocolOption("http").description).toBe(
       "Open an HTTP(S) URL through the AerolVM gateway.",
     );

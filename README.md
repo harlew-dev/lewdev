@@ -24,7 +24,7 @@ The install script installs lewdev to `~/.local/bin` on Linux and macOS, and `%L
 
 Run `lewdev` and enter your [AerolVM](https://microvm.aerol.ai/) API URL and token.
 
-- **Sandboxes** - create, start, stop, resize and delete sandboxes; stop or delete them automatically when idle; open terminals that keep running after you detach; browse, upload and download files; manage ports, custom domains and network limits; read the audit log; and set up direct SSH for VS Code or plain `ssh`
+- **Sandboxes** - create, start, stop, resize and delete sandboxes; stop or delete them automatically when idle; open terminals that keep running after you detach; browse, upload and download files; manage ports, forward them to this computer in the background, custom domains and network limits; read the audit log; and set up direct SSH for VS Code or plain `ssh`
 - **Snapshots** - save a sandbox, register one from an image or Dockerfile, and boot new sandboxes from it
 - **Account** - see your role, token expiry and quota, switch between saved servers (profiles), and manage API tokens as an admin
 

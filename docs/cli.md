@@ -75,6 +75,40 @@ lewdev exec web -- sh -c 'apt-get update && apt-get install -y curl'
 exit code. Each argument after `--` is quoted for the sandbox's shell, so arguments with spaces
 survive; use `sh -c '…'` when you need shell syntax such as pipes or `&&`.
 
+## Forwarding ports to this computer
+
+```sh
+lewdev forward web 3000          # sandbox port 3000 → localhost:3000
+lewdev forward web 80:8000       # sandbox port 80   → localhost:8000
+lewdev forward web 5432 --bind lan
+lewdev forward ls
+lewdev forward stop 8000
+lewdev forward stop --all
+```
+
+`forward` makes a port inside the sandbox reachable on this computer without exposing it on the
+AerolVM gateway. It runs the system `ssh -N -L` over the sandbox's direct SSH connection, so direct
+SSH must be set up first ("Set up SSH" in the TUI). With private SSH, the traffic goes through the
+same authenticated AerolVM API stream as `lewdev ssh`.
+
+The first number is the sandbox port and the second is the local port. Without a local port,
+lewdev uses the sandbox port if it is free, or the next free port above it. On macOS and Linux,
+sandbox ports below 1024 map to 8000 and above (80 → 8080), because binding them locally needs
+root.
+
+By default the forward listens on `127.0.0.1`, so only programs on this computer can connect.
+`--bind lan` listens on every interface (`0.0.0.0`) so phones and other devices on your network
+can reach it; nothing asks them to log in, so lewdev prints a warning.
+
+Forwards keep running in the background after the command or the TUI exits. lewdev records them
+in `forwards.json` next to its config (owner-only), and the TUI shows a "⇄ N ports forwarded" line
+at the bottom while any are running. `forward ls` lists them (`--json` for scripts), and a forward
+whose `ssh` has exited, for example because the sandbox stopped, drops off the list on its own.
+`forward stop <local-port>` ends one; deleting a sandbox stops its forwards.
+
+In the TUI, choose **Open port → Protocol → Local (this computer)**. Running forwards appear under
+the sandbox's **Ports** page, where `x` stops the selected one.
+
 ## Exit codes
 
 Commands exit with `0` on success and non-zero on failure. `ssh` and `exec` pass through the remote

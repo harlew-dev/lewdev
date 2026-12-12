@@ -982,7 +982,7 @@ export function buildPortsPageActions(context: {
       "Close port",
       "close port",
       "x",
-      "Stop exposing the selected port.",
+      "Stop exposing the selected port, or stop the selected local forward.",
       context.hasSelectedPort
         ? undefined
         : context.hasPorts

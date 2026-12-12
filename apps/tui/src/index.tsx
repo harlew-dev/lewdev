@@ -36,6 +36,9 @@ Usage: lewdev [--help] [--version]
        lewdev ssh <sandbox>
        lewdev code <sandbox> [remote-path]
        lewdev exec <sandbox> -- <command...>
+       lewdev forward <sandbox> <sandbox-port>[:<local-port>] [--bind localhost|lan]
+       lewdev forward ls [--json]
+       lewdev forward stop <local-port> | --all
 
 Configuration:
   $XDG_CONFIG_HOME/lewdev/config.json (or ~/.config/lewdev/config.json)
@@ -55,6 +58,10 @@ Sandbox commands:
   ssh                    Open a direct SSH session, or the gateway when not set up
   code                   Open VS Code Remote-SSH (direct SSH must be set up)
   exec                   Run a command and stream its output and exit code
+  forward                Forward a sandbox port to this computer over SSH; keeps
+                         running in the background. 80:8000 maps sandbox port 80
+                         to local port 8000. --bind lan shares it on your network
+                         (localhost is the default). ls lists, stop ends one.
 
 Direct SSH:
   lewdev ssh-proxy <id>  Internal ProxyCommand endpoint (stdout is the SSH stream)
