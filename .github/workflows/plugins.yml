@@ -1,0 +1,89 @@
+# Publishes the official plugins in plugins/* to the rolling `plugins`
+# release, which lewdev reads its signed plugin index from.
+#
+# Run it by hand (Actions → plugins → Run workflow) after bumping a plugin's
+# version in its lewdev-plugin.json. Archives are versioned and never
+# replaced; the index lists every published version and is re-signed with
+# the lewdev release key over "lewdev-plugins index\n" + index.json.
+name: plugins
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: plugins-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun scripts/build-plugins.ts --package
+
+      - name: Fetch the published index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view plugins --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create plugins --repo "$GITHUB_REPOSITORY" --title "Official plugins" \
+              --notes "The official lewdev plugins. lewdev installs these itself: \`lewdev plugin browse\`."
+          fi
+          mkdir -p "$RUNNER_TEMP/published"
+          gh release download plugins --repo "$GITHUB_REPOSITORY" --pattern index.json \
+            --dir "$RUNNER_TEMP/published" || true
+          # Archives already published keep their bytes; drop rebuilt copies of them.
+          for f in $(gh release view plugins --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep '\.tgz$' || true); do
+            rm -f "dist/plugins/$f"
+          done
+
+      - name: Write and sign the index
+        env:
+          SIGNING_KEY: ${{ secrets.LEWDEV_RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "The LEWDEV_RELEASE_SIGNING_KEY secret is not set." >&2
+            exit 1
+          fi
+          previous=()
+          if [ -f "$RUNNER_TEMP/published/index.json" ]; then
+            previous=(--previous "$RUNNER_TEMP/published/index.json")
+          fi
+          bun scripts/plugin-index.ts "${previous[@]}"
+          key="$RUNNER_TEMP/release-key.pem"
+          trap 'rm -f "$key" "$RUNNER_TEMP/signed-message"' EXIT
+          (umask 077 && printf '%s\n' "$SIGNING_KEY" > "$key")
+          { printf 'lewdev-plugins index\n'; cat dist/plugins/index.json; } > "$RUNNER_TEMP/signed-message"
+          openssl pkeyutl -sign -rawin -inkey "$key" \
+            -in "$RUNNER_TEMP/signed-message" -out dist/plugins/index.json.sig
+          openssl pkey -in "$key" -pubout -out "$RUNNER_TEMP/release-key.pub"
+          openssl pkeyutl -verify -rawin -pubin -inkey "$RUNNER_TEMP/release-key.pub" \
+            -in "$RUNNER_TEMP/signed-message" -sigfile dist/plugins/index.json.sig
+          cat dist/plugins/index.json
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          archives=(dist/plugins/*.tgz)
+          if [ ${#archives[@]} -gt 0 ]; then
+            gh release upload plugins --repo "$GITHUB_REPOSITORY" "${archives[@]}"
+          fi
+          gh release upload plugins --repo "$GITHUB_REPOSITORY" --clobber \
+            dist/plugins/index.json dist/plugins/index.json.sig

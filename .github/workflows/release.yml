@@ -99,9 +99,40 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  sandbox:
+    # lewdev-sandbox, the companion lewdev installs in each sandbox. Same
+    # version as lewdev; covered by the same signed SHA256SUMS.
+    name: build lewdev-sandbox
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Build
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          # The runner's Go fetches the toolchain go.mod asks for.
+          GOTOOLCHAIN: auto
+        run: |
+          set -euo pipefail
+          (cd sandbox && go vet ./... && go test ./...)
+          sandbox/build.sh "${TAG#v}"
+          mkdir -p out
+          cp dist/sandbox/lewdev-sandbox-linux-amd64 dist/sandbox/lewdev-sandbox-linux-arm64 out/
+          test "$(out/lewdev-sandbox-linux-amd64 version)" = "${TAG#v}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lewdev-sandbox-linux
+          path: out/lewdev-sandbox-linux-*
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: publish
-    needs: build
+    needs: [build, sandbox]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -126,7 +157,8 @@ jobs:
             exit 1
           fi
           cd out
-          assets=(lewdev-linux-x64 lewdev-linux-arm64 lewdev-darwin-arm64 lewdev-darwin-x64 lewdev-windows-x64.exe)
+          assets=(lewdev-linux-x64 lewdev-linux-arm64 lewdev-darwin-arm64 lewdev-darwin-x64 lewdev-windows-x64.exe
+            lewdev-sandbox-linux-amd64 lewdev-sandbox-linux-arm64)
           sha256sum "${assets[@]}" > SHA256SUMS
           # Clients verify Ed25519 over "lewdev-release v<version>\n" + SHA256SUMS,
           # which binds the version so an old release cannot be relabelled.
@@ -158,4 +190,5 @@ jobs:
             out/lewdev-linux-x64 out/lewdev-linux-arm64 \
             out/lewdev-darwin-arm64 out/lewdev-darwin-x64 \
             out/lewdev-windows-x64.exe \
+            out/lewdev-sandbox-linux-amd64 out/lewdev-sandbox-linux-arm64 \
             out/SHA256SUMS out/SHA256SUMS.sig

@@ -96,6 +96,8 @@ import {
 } from "@lewdev/core";
 import type { KeyEvent, ScrollBoxRenderable } from "@opentui/core";
 import { decodePasteBytes } from "@opentui/core";
+import { type NavigateOutcome, type PluginHost, runPluginAction } from "@lewdev/host";
+import type { HookName, HookPayloads, TerminalTarget } from "@lewdev/plugin-api";
 import { useKeyboard, usePaste, useRenderer } from "@opentui/react";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -133,6 +135,7 @@ import {
   buildRemoveSshKeyActions,
   buildResetSshActions,
   buildResizeActions,
+  buildPluginEntries,
   buildSandboxPageGroups,
   buildSessionLogActions,
   buildSessionsPageActions,
@@ -176,7 +179,9 @@ import {
 import {
   BusyLine,
   Header,
+  type HomeTabInfo,
   HomeTabs,
+  HomeTabsContext,
   KeyHints,
   ToastLine,
   type ToastMessage,
@@ -220,7 +225,8 @@ import {
   backFromTerminal,
   breadcrumbTrail,
   currentPage,
-  nextHomePage,
+  homeKey,
+  nextHomeIn,
   pageSandbox,
   type Page,
   popPage,
@@ -230,7 +236,9 @@ import {
   type SandboxPageTarget,
   SNAPSHOTS_PAGE,
 } from "./navigation";
+import { backgroundPluginUpdates, createPluginHost, startPluginHost } from "./plugin-host";
 import { AccountScreen, ProfileSwitcherPanel } from "./screens/account";
+import { PluginViewScreen } from "./screens/plugin-view";
 import { type ConnectField, type ConnectFormState, ConnectScreen } from "./screens/connect";
 import {
   buildSnapshotMenuOptions,
@@ -756,6 +764,220 @@ export function App() {
   const showToast = useCallback((kind: ToastMessage["kind"], message: string) => {
     setToast({ kind, message });
   }, []);
+
+  const [pluginHost, setPluginHost] = useState<PluginHost | null>(null);
+  const [pluginHints, setPluginHints] = useState<ActionHint[]>([]);
+  const pluginHostRef = useRef<PluginHost | null>(null);
+  pluginHostRef.current = pluginHost;
+  const hostProfile = config && activeProfile ? activeProfile : null;
+  const hostApiUrl = config?.apiUrl ?? null;
+
+  // One plugin host per server connection and profile.
+  useEffect(() => {
+    if (booting) {
+      return;
+    }
+    let cancelled = false;
+    const host = createPluginHost({
+      api,
+      profile: hostProfile && hostApiUrl ? { name: hostProfile, apiUrl: hostApiUrl } : null,
+    });
+    const removeUi = host.addUi({
+      toast: (entry) =>
+        showToast(
+          entry.tone === "error"
+            ? "error"
+            : entry.tone === "ok"
+              ? "success"
+              : entry.tone === "warn"
+                ? "warning"
+                : "info",
+          entry.message,
+        ),
+    });
+    void startPluginHost(host)
+      .then(({ infos, promoted }) => {
+        if (cancelled) {
+          return;
+        }
+        setPluginHost(host);
+        if (promoted.length > 0) {
+          showToast("success", `Updated plugins: ${promoted.join(", ")}.`);
+        }
+        void backgroundPluginUpdates(host).then((updates) => {
+          if (cancelled || updates.length === 0) {
+            return;
+          }
+          showToast(
+            "info",
+            `Plugin updates: ${updates.map((u) => `${u.id} ${u.latest}`).join(", ")}. See the Plugins tab.`,
+          );
+        });
+        const failed = infos.filter((info) => info.state === "failed");
+        if (failed.length > 0) {
+          showToast(
+            "warning",
+            `${failed.map((info) => info.name).join(", ")} couldn't load. See the Plugins tab.`,
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          showToast("error", `Plugins couldn't load: ${describeError(error)}`);
+        }
+      });
+    return () => {
+      cancelled = true;
+      removeUi();
+      setPluginHost(null);
+      void host.dispose();
+    };
+  }, [booting, api, hostProfile, hostApiUrl, showToast]);
+
+  /** Built-in tabs, then plugin home tabs, then Plugins. */
+  const homePages = useMemo<Page[]>(() => {
+    const pages: Page[] = [ROOT_PAGE, SNAPSHOTS_PAGE, ACCOUNT_PAGE];
+    if (pluginHost) {
+      for (const tab of pluginHost.homeTabs()) {
+        pages.push({
+          kind: "plugin-page",
+          pluginId: tab.pluginId,
+          viewId: tab.viewId,
+          params: {},
+          title: pluginHost.viewTitle(tab, {}),
+          home: true,
+        });
+      }
+    }
+    return pages;
+  }, [pluginHost]);
+  const homeTabInfos = useMemo<HomeTabInfo[]>(
+    () =>
+      homePages.slice(3).flatMap((entry) => {
+        const key = homeKey(entry);
+        return key && entry.kind === "plugin-page" ? [{ key, label: entry.title }] : [];
+      }),
+    [homePages],
+  );
+  const homePagesRef = useRef(homePages);
+  homePagesRef.current = homePages;
+
+  /** Moves to another home tab by tab/shift+tab or by its number. */
+  function switchHomeTab(currentKey: string, move: { delta: number } | { index: number }): void {
+    const pages = homePagesRef.current;
+    if ("index" in move) {
+      const target = pages[move.index];
+      if (target) {
+        setStack([target]);
+      }
+      return;
+    }
+    setStack([nextHomeIn(pages, currentKey, move.delta)]);
+  }
+
+  function pluginNavigate(target: NavigateOutcome): void {
+    const sandboxId = typeof target.params.sandboxId === "string" ? target.params.sandboxId : null;
+    if (sandboxId) {
+      const label =
+        typeof target.params.sandboxLabel === "string" ? target.params.sandboxLabel : sandboxId;
+      setStack((previous) =>
+        pushPage(previous, {
+          kind: "plugin-view",
+          id: sandboxId,
+          label,
+          pluginId: target.pluginId,
+          viewId: target.viewId,
+          params: target.params,
+          title: target.title,
+        }),
+      );
+      return;
+    }
+    setStack((previous) =>
+      pushPage(previous, {
+        kind: "plugin-page",
+        pluginId: target.pluginId,
+        viewId: target.viewId,
+        params: target.params,
+        title: target.title,
+      }),
+    );
+  }
+
+  function pluginTerminal(target: TerminalTarget): void {
+    const label =
+      target.label ??
+      sandboxes.find((entry) => entry.id === target.sandboxId)?.name ??
+      target.sandboxId;
+    setTerminalStatus(null);
+    setStack((previous) =>
+      pushPage(previous, {
+        kind: "ssh-terminal",
+        id: target.sandboxId,
+        label,
+        sessionId: target.sessionId,
+      }),
+    );
+  }
+
+  /** Opens a plugin tab or runs a plugin action from the sandbox page. */
+  function runPluginEntry(entry: PageAction): void {
+    const host = pluginHostRef.current;
+    const target = pageSandbox(currentPage(stackRef.current));
+    if (!host || !entry.plugin || !target) {
+      return;
+    }
+    const params = { sandboxId: target.id, sandboxLabel: target.label };
+    const { pluginId, kind, id } = entry.plugin;
+    if (kind === "view") {
+      pluginNavigate({
+        pluginId,
+        viewId: id,
+        params,
+        title: host.viewTitle({ pluginId, viewId: id }, params),
+      });
+      return;
+    }
+    if (entry.plugin.confirm) {
+      pluginNavigate({
+        pluginId: "lewdev",
+        viewId: "run-action",
+        params: { ...params, plugin: pluginId, action: id, title: entry.label },
+        title: entry.label,
+      });
+      return;
+    }
+    setBusyMessage(`${entry.label}…`);
+    void runPluginAction(host, pluginId, id, params)
+      .then((outcome) => {
+        if (outcome.error) showToast("error", outcome.error);
+        if (outcome.toast)
+          showToast(
+            outcome.toast.tone === "error"
+              ? "error"
+              : outcome.toast.tone === "ok"
+                ? "success"
+                : "info",
+            outcome.toast.message,
+          );
+        if (outcome.terminal) pluginTerminal(outcome.terminal);
+        if (outcome.navigate) pluginNavigate(outcome.navigate);
+      })
+      .finally(() => setBusyMessage(null));
+  }
+
+  /** Runs a lifecycle hook; returns a plugin's reason to cancel, if any. */
+  async function pluginHook<K extends HookName>(
+    name: K,
+    payload: HookPayloads[K],
+  ): Promise<string | null> {
+    const host = pluginHostRef.current;
+    if (!host) {
+      return null;
+    }
+    const results = await host.runHook(name, payload);
+    return results.find((entry) => entry.result.cancel)?.result.cancel ?? null;
+  }
 
   useEffect(() => {
     if (!isStandaloneBuild()) {
@@ -1620,6 +1842,29 @@ export function App() {
     }
   }, [gatewayHost]);
 
+  const pluginSandboxEntries = useMemo<PageAction[]>(() => {
+    if (!pluginHost) {
+      return [];
+    }
+    return buildPluginEntries([
+      ...pluginHost.sandboxTabs().map((tab) => ({
+        pluginId: tab.pluginId,
+        kind: "view" as const,
+        id: tab.viewId,
+        title: pluginHost.viewTitle(tab, {}),
+      })),
+      ...pluginHost.sandboxActions().map(({ pluginId, contribution }) => ({
+        pluginId,
+        kind: "action" as const,
+        id: contribution.id,
+        title: contribution.title,
+        ...(contribution.description ? { description: contribution.description } : {}),
+        ...(contribution.style === "destructive" ? { destructive: true } : {}),
+        ...(contribution.confirm ? { confirm: contribution.confirm } : {}),
+      })),
+    ]);
+  }, [pluginHost]);
+
   const actions = useMemo<PageAction[]>(() => {
     const ctx = {
       status: pageDetails?.status ?? null,
@@ -1634,8 +1879,14 @@ export function App() {
         return buildSnapshotListActions();
       case "account":
         return [];
-      case "sandbox":
-        return buildSandboxPageActions(ctx);
+      case "sandbox": {
+        const base = buildSandboxPageActions(ctx);
+        const back = base.filter((entry) => entry.id === "back");
+        return [...base.filter((entry) => entry.id !== "back"), ...pluginSandboxEntries, ...back];
+      }
+      case "plugin-view":
+      case "plugin-page":
+        return [];
       case "resize":
         return buildResizeActions();
       case "lifecycle":
@@ -1736,6 +1987,7 @@ export function App() {
         return [];
     }
   }, [
+    pluginSandboxEntries,
     customDomainsError,
     page,
     pageDetails,
@@ -1764,7 +2016,12 @@ export function App() {
 
   const selectedActionIndex = actionIndex(actions, selectedActionId);
   const sandboxGroups = useMemo(
-    () => buildSandboxPageGroups(actions, pageDetails?.exposedPorts ?? []),
+    () =>
+      buildSandboxPageGroups(
+        actions,
+        pageDetails?.exposedPorts ?? [],
+        actions.filter((entry) => entry.plugin !== undefined),
+      ),
     [actions, pageDetails],
   );
 
@@ -1789,6 +2046,13 @@ export function App() {
   }
 
   function runAction(id: ActionId): void {
+    if (id.startsWith("plugin:")) {
+      const entry = actions.find((candidate) => candidate.id === id);
+      if (entry) {
+        runPluginEntry(entry);
+      }
+      return;
+    }
     switch (id) {
       case "open": {
         if (page.kind === "snapshots") {
@@ -2226,6 +2490,7 @@ export function App() {
       try {
         if (action === "start") {
           await api.startSandbox(target.id);
+          void pluginHook("sandbox.started", { sandboxId: target.id });
         } else if (action === "stop") {
           await api.stopSandbox(target.id);
         } else {
@@ -3866,12 +4131,12 @@ export function App() {
       setProfileSwitcherOpen(false);
       const delta = key.name === "backtab" || key.shift ? -1 : 1;
       const currentTab = page.kind === "snapshots" ? "snapshots" : "sandboxes";
-      setStack([nextHomePage(currentTab, delta)]);
+      switchHomeTab(currentTab, { delta });
       return;
     }
-    if (pressed === "1" || pressed === "2" || pressed === "3") {
+    if (pressed !== null && /^[1-9]$/.test(pressed)) {
       setProfileSwitcherOpen(false);
-      setStack([pressed === "1" ? ROOT_PAGE : pressed === "2" ? SNAPSHOTS_PAGE : ACCOUNT_PAGE]);
+      switchHomeTab("sandboxes", { index: Number(pressed) - 1 });
     }
   }
 
@@ -4225,11 +4490,11 @@ export function App() {
     if (key.name === "tab" || key.name === "backtab") {
       key.preventDefault();
       const delta = key.name === "backtab" || key.shift ? -1 : 1;
-      setStack([nextHomePage("account", delta)]);
+      switchHomeTab("account", { delta });
       return;
     }
-    if (pressed === "1" || pressed === "2" || pressed === "3") {
-      setStack([pressed === "1" ? ROOT_PAGE : pressed === "2" ? SNAPSHOTS_PAGE : ACCOUNT_PAGE]);
+    if (pressed !== null && /^[1-9]$/.test(pressed)) {
+      switchHomeTab("account", { index: Number(pressed) - 1 });
       return;
     }
     const count = profiles.length + accountTokens.length;
@@ -4703,6 +4968,7 @@ export function App() {
     );
     try {
       const created = await api.createSandbox(input);
+      void pluginHook("sandbox.created", { sandboxId: created.sandbox.id });
       let warning: string | null = null;
       if (created.privateKey) {
         try {
@@ -4838,6 +5104,11 @@ export function App() {
     setCreateSnapshotError(null);
     setBusyMessage("Creating snapshot…");
     try {
+      const refusal = await pluginHook("snapshot.before", { sandboxId: target.id });
+      if (refusal) {
+        setCreateSnapshotError(refusal);
+        return;
+      }
       const created = await api.createSnapshot(target.id, createSnapshotName, {
         allowPause: true,
       });
@@ -4978,7 +5249,13 @@ export function App() {
 
     setBusyMessage(`Deleting ${target.label}…`);
     try {
+      const refusal = await pluginHook("sandbox.beforeDelete", { sandboxId: target.id });
+      if (refusal) {
+        showToast("error", `Not deleted: ${refusal}`);
+        return;
+      }
       await api.destroySandbox(target.id);
+      void pluginHook("sandbox.deleted", { sandboxId: target.id });
       const warnings: string[] = [];
       try {
         await deletePrivateKey(target.id);
@@ -5491,6 +5768,10 @@ export function App() {
   }
 
   useKeyboard((key) => {
+    if ((page.kind === "plugin-view" || page.kind === "plugin-page") && !helpOpen) {
+      // The plugin screen owns the keyboard, including ctrl+c.
+      return;
+    }
     if (page.kind === "ssh-terminal") {
       const pressed = actionKey(key);
       const ended = terminalStatus !== null;
@@ -5652,7 +5933,7 @@ export function App() {
           setFilterEditing(false);
           setSelectedActionId(null);
           const delta = key.name === "backtab" || key.shift ? -1 : 1;
-          setStack([nextHomePage(page.kind, delta)]);
+          switchHomeTab(page.kind, { delta });
           return;
         }
         const char = printableChar(key);
@@ -5664,19 +5945,11 @@ export function App() {
       if (key.name === "tab" || key.name === "backtab") {
         setSelectedActionId(null);
         const delta = key.name === "backtab" || key.shift ? -1 : 1;
-        setStack([nextHomePage(page.kind, delta)]);
+        switchHomeTab(page.kind, { delta });
         return;
       }
-      if (pressed === "1") {
-        setStack([ROOT_PAGE]);
-        return;
-      }
-      if (pressed === "2") {
-        setStack([SNAPSHOTS_PAGE]);
-        return;
-      }
-      if (pressed === "3") {
-        setStack([ACCOUNT_PAGE]);
+      if (pressed !== null && /^[1-9]$/.test(pressed)) {
+        switchHomeTab(page.kind, { index: Number(pressed) - 1 });
         return;
       }
       if (pressed === "p") {
@@ -6742,7 +7015,12 @@ export function App() {
   });
 
   usePaste((event) => {
-    if (booting || page.kind === "ssh-terminal") {
+    if (
+      booting ||
+      page.kind === "ssh-terminal" ||
+      page.kind === "plugin-view" ||
+      page.kind === "plugin-page"
+    ) {
       return;
     }
     event.preventDefault();
@@ -6755,6 +7033,9 @@ export function App() {
   const hints = useMemo<ActionHint[]>(() => {
     if (booting) {
       return [];
+    }
+    if (page.kind === "plugin-view" || page.kind === "plugin-page") {
+      return pluginHints;
     }
     if (page.kind === "ssh-terminal") {
       return terminalStatus
@@ -7138,6 +7419,7 @@ export function App() {
   }, [
     booting,
     page.kind,
+    pluginHints,
     actions,
     terminalStatus,
     imageMenuOpen,
@@ -7196,7 +7478,12 @@ export function App() {
 
   const textFocus = textInputFocused();
   const footerHints = useMemo<ActionHint[]>(() => {
-    if (booting || page.kind === "ssh-terminal") {
+    if (
+      booting ||
+      page.kind === "ssh-terminal" ||
+      page.kind === "plugin-view" ||
+      page.kind === "plugin-page"
+    ) {
       return hints;
     }
     if (helpOpen) {
@@ -7235,6 +7522,34 @@ export function App() {
 
   let content: ReactNode;
   switch (page.kind) {
+    case "plugin-view":
+    case "plugin-page":
+      content = pluginHost ? (
+        <PluginViewScreen
+          key={`${page.pluginId}:${page.viewId}:${JSON.stringify(page.params)}:${stack.length}`}
+          host={pluginHost}
+          pluginId={page.pluginId}
+          viewId={page.viewId}
+          params={
+            page.kind === "plugin-view"
+              ? { ...page.params, sandboxId: page.id, sandboxLabel: page.label }
+              : page.params
+          }
+          {...(page.kind === "plugin-page" && page.home
+            ? { homeTabKey: homeKey(page) ?? undefined }
+            : {})}
+          onBack={pop}
+          onNavigate={pluginNavigate}
+          onTerminal={pluginTerminal}
+          onToast={(kind, message) => showToast(kind, message)}
+          onQuit={quit}
+          onHints={setPluginHints}
+          onHomeTab={(move) => switchHomeTab(homeKey(page) ?? "sandboxes", move)}
+        />
+      ) : (
+        <LoadingPanel loading error={null} title="Plugins" fallback="Plugins are loading." />
+      );
+      break;
     case "account":
       content = (
         <box flexDirection="column" flexGrow={1} flexShrink={1} minHeight={0}>
@@ -7768,31 +8083,33 @@ export function App() {
   }
 
   return (
-    <box
-      flexDirection="column"
-      width="100%"
-      height="100%"
-      backgroundColor={colors.background}
-      paddingLeft={1}
-      paddingRight={1}
-      paddingTop={1}
-    >
-      <Header
-        breadcrumbs={breadcrumbTrail(stack)}
-        right={
-          config
-            ? `${headerProfile ? `${headerProfile} · ` : ""}${safeHost(config.apiUrl)}`
-            : (headerProfile ?? undefined)
-        }
-      />
-      <ToastLine toast={toast} />
-      {content}
-      <BusyLine message={busyMessage} frame={SPINNER_FRAMES[spinnerFrame] ?? SPINNER_FRAMES[0]} />
-      <KeyHints hints={footerHints} />
-      {page.kind === "sandboxes" || page.kind === "snapshots" ? (
-        <UsageBar summary={usage} updateVersion={updateNotice?.latestVersion} />
-      ) : null}
-    </box>
+    <HomeTabsContext.Provider value={homeTabInfos}>
+      <box
+        flexDirection="column"
+        width="100%"
+        height="100%"
+        backgroundColor={colors.background}
+        paddingLeft={1}
+        paddingRight={1}
+        paddingTop={1}
+      >
+        <Header
+          breadcrumbs={breadcrumbTrail(stack)}
+          right={
+            config
+              ? `${headerProfile ? `${headerProfile} · ` : ""}${safeHost(config.apiUrl)}`
+              : (headerProfile ?? undefined)
+          }
+        />
+        <ToastLine toast={toast} />
+        {content}
+        <BusyLine message={busyMessage} frame={SPINNER_FRAMES[spinnerFrame] ?? SPINNER_FRAMES[0]} />
+        <KeyHints hints={footerHints} />
+        {page.kind === "sandboxes" || page.kind === "snapshots" ? (
+          <UsageBar summary={usage} updateVersion={updateNotice?.latestVersion} />
+        ) : null}
+      </box>
+    </HomeTabsContext.Provider>
   );
 }
 

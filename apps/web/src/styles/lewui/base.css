@@ -1,0 +1,118 @@
+/* Source: ui.harlew.com */
+/* Component: base */
+/* Version: 0.12.0 */
+
+/* Element defaults beneath Tailwind utilities. */
+@layer base {
+  /* The page's own colours on <html>. Components that
+     inherit their text colour (a table cell, a description) need it, and the
+     background shows around the layouts' inset cards and behind
+     CenteredLayout: --background on phones and --sidebar on desktop;
+     both tokens change with the app's dark variant. */
+  html {
+    color-scheme: light dark;
+    background-color: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+
+    @variant lg {
+      background-color: var(--sidebar);
+    }
+  }
+
+  /* Keyboard focus for links and buttons that don't style their own. */
+  :where(a, button):focus-visible {
+    outline: var(--ui-ring-width) solid var(--ring);
+    outline-offset: var(--ui-ring-offset);
+  }
+
+  /* A control that draws its own pressed state: no platform flash on touch. */
+  :where(a, button, input, select, textarea, summary, [role="button"]) {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* The rule a Select would inject with alignItemWithTrigger, which
+   CSPProvider disableStyleElements switches off. */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}
+.base-ui-disable-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* Keyframe movement (spinners, shimmers, progress) is a static state. */
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Transitions keep only opacity: scale, translate, transforms, height and
+     colour snap, and a state change reads as a plain cross-fade. */
+  *,
+  *::before,
+  *::after {
+    transition-property: opacity !important;
+  }
+}
+
+/* applyTheme adds this class around a theme or mode swap: add it, force a
+   style flush, change the theme, then remove it on the next frame, so no
+   colour transition fires and the switch lands in one paint. */
+.ui-theme-switching,
+.ui-theme-switching *,
+.ui-theme-switching *::before,
+.ui-theme-switching *::after {
+  transition: none !important;
+}
+
+/* Theme `motion: "none"`: applyTheme sets this attribute (themeToCss writes
+   the rule unconditionally instead). Durations go to zero as well as the
+   transitions and animations themselves. */
+:root[data-ui-motion="none"] {
+  --ui-duration-tooltip: 0ms !important;
+  --ui-duration-tooltip-exit: 0ms !important;
+  --ui-duration-menu: 0ms !important;
+  --ui-duration-menu-exit: 0ms !important;
+  --ui-duration-dialog: 0ms !important;
+  --ui-duration-dialog-exit: 0ms !important;
+  --ui-duration-drawer: 0ms !important;
+  --ui-duration-drawer-exit: 0ms !important;
+  --ui-duration-page: 0ms !important;
+  --ui-duration-page-exit: 0ms !important;
+  --ui-duration-press: 0ms !important;
+  --ui-duration-toast: 0ms !important;
+  --ui-duration-toast-exit: 0ms !important;
+}
+
+:root[data-ui-motion="none"] *,
+:root[data-ui-motion="none"] *::before,
+:root[data-ui-motion="none"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Outline icons draw a non-scaling stroke, so this is the line width in px
+   at every size. */
+svg[data-slot="icon"][data-variant="outline"] {
+  stroke-width: var(--ui-icon-stroke, 1.5);
+}
+
+/* Streamed words: each released word fades in once, then keeps its node and
+   its settled opacity. The reduced-motion block above removes the fade. */
+@keyframes ui-stream-word {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ui-stream-word {
+  animation: ui-stream-word 150ms var(--ui-ease-out) both;
+}

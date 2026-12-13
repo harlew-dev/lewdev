@@ -1,0 +1,19 @@
+{
+  "id": "coding-agents",
+  "name": "Coding agents",
+  "version": "0.1.0",
+  "description": "Claude Code, Codex and OpenCode in your sandboxes, driven through their ACP adapters, with every conversation kept on your machine.",
+  "apiVersion": 0,
+  "engines": { "lewdev": ">=0.4.0 <1.0.0" },
+  "main": "dist/plugin.js",
+  "permissions": [
+    "sandbox.exec",
+    "sandbox.files",
+    "sandbox.sessions",
+    "sandbox.companion",
+    "storage"
+  ],
+  "requires": { "agent-auth": ">=0.1.0 <1.0.0" },
+  "uses": { "tasks": ">=0.1.0", "git": ">=0.1.0" },
+  "provides": ["agents"]
+}

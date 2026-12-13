@@ -21,6 +21,8 @@ import { createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
 
 import { App } from "./app";
+import { PLUGIN_HELP, runPluginCli, runPluginCommand } from "./plugin-cli";
+import { runServe, SERVE_HELP } from "./serve-cli";
 import { colors } from "./theme";
 import { VERSION } from "./version";
 
@@ -36,6 +38,9 @@ Usage: lewdev [--help] [--version]
        lewdev ssh <sandbox>
        lewdev code <sandbox> [remote-path]
        lewdev exec <sandbox> -- <command...>
+       lewdev serve [--port <n>] [--host <addr>] [--open]
+       lewdev plugin <command> [args...]
+       lewdev <plugin> <command> [args...]
 
 Configuration:
   $XDG_CONFIG_HOME/lewdev/config.json (or ~/.config/lewdev/config.json)
@@ -45,6 +50,8 @@ Environment overrides:
   SB_API_URL             AerolVM server URL
   SB_API_TOKEN           AerolVM API token
   LEWDEV_NO_UPDATE_CHECK=1 disables the startup update check
+  LEWDEV_NO_PLUGIN_UPDATES=1 disables the startup plugin update check
+  LEWDEV_PLUGIN_DIRS     Extra plugin folders to load (":"-separated; ";" on Windows)
 
 Sandbox commands:
   <sandbox> is an exact sandbox ID, then an exact name. Ambiguous names fail.
@@ -58,6 +65,10 @@ Sandbox commands:
 
 Direct SSH:
   lewdev ssh-proxy <id>  Internal ProxyCommand endpoint (stdout is the SSH stream)
+
+${SERVE_HELP}
+
+${PLUGIN_HELP}
 
 Updates:
   lewdev update          Replace this binary with the latest release
@@ -205,6 +216,21 @@ async function main(): Promise<void> {
   if (isSandboxCommand(args[0])) {
     process.exitCode = await runSandboxCli(args);
     return;
+  }
+  if (args[0] === "serve") {
+    process.exitCode = await runServe(args.slice(1));
+    return;
+  }
+  if (args[0] === "plugin" || args[0] === "plugins") {
+    process.exitCode = await runPluginCli(args.slice(1));
+    return;
+  }
+  if (args.length > 0 && !args[0]?.startsWith("-")) {
+    const code = await runPluginCommand(args);
+    if (code !== null) {
+      process.exitCode = code;
+      return;
+    }
   }
   if (args.length > 0) {
     console.error(`Unknown option: ${args[0]}`);

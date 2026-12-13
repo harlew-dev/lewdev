@@ -14,8 +14,8 @@ Run `scripts/release-keygen.sh`. It writes the public key into `packages/core/sr
    git push origin vX.Y.Z
    ```
 
-3. The release workflow checks that the tag matches the package version, then builds and smoke-tests the Linux, macOS and Windows x64 binaries. It signs `SHA256SUMS` and uploads everything to a **draft** release.
-4. Download the draft and check it: seven files (five binaries, `SHA256SUMS`, `SHA256SUMS.sig`), `sha256sum -c SHA256SUMS` passes, and the signature verifies.
+3. The release workflow checks that the tag matches the package version, then builds and smoke-tests the Linux, macOS and Windows x64 binaries and the sandbox companion (`lewdev-sandbox-linux-amd64` and `-arm64`, after `go vet` and `go test`). It signs `SHA256SUMS` and uploads everything to a **draft** release.
+4. Download the draft and check it: nine files (five binaries, two companions, `SHA256SUMS`, `SHA256SUMS.sig`), `sha256sum -c SHA256SUMS` passes, and the signature verifies. lewdev installs the companion from its own version's release, so it must be there.
 5. Publish it with the written notes:
 
    ```sh
@@ -23,3 +23,7 @@ Run `scripts/release-keygen.sh`. It writes the public key into `packages/core/sr
    ```
 
 Never move or delete the tag of a published release, and never replace its files. Fix forward with the next patch release.
+
+## Official plugins
+
+Official plugins are released separately from lewdev, to the rolling `plugins` release. Bump a plugin's version in its `lewdev-plugin.json` and `package.json`, then run the **Plugins** workflow (Actions → Plugins → Run workflow). It builds and packs every plugin, merges the new versions into the published `index.json` (a version already published with different contents is refused), signs the index with the same `LEWDEV_RELEASE_SIGNING_KEY`, and uploads the archives, `index.json` and `index.json.sig`. Older versions stay listed, so `lewdev plugin rollback` keeps working.

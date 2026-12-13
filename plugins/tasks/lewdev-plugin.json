@@ -1,0 +1,12 @@
+{
+  "id": "tasks",
+  "name": "Tasks",
+  "version": "0.1.0",
+  "description": "Tasks with projects and tags, assigned to sandboxes and handed to coding agents, which can read, update and create them too.",
+  "apiVersion": 0,
+  "engines": { "lewdev": ">=0.4.0 <1.0.0" },
+  "main": "dist/plugin.js",
+  "permissions": ["storage", "agentTools", "sandbox.companion"],
+  "uses": { "coding-agents": ">=0.1.0" },
+  "provides": ["tasks"]
+}

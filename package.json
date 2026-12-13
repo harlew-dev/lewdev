@@ -9,17 +9,21 @@
   },
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "plugins/*"
   ],
   "scripts": {
     "dev": "bun run --cwd apps/tui dev",
     "build": "bun run --cwd apps/tui build",
+    "screenshot": "bun apps/tui/scripts/screenshot.tsx",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint": "biome lint .",
-    "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p apps/tui/tsconfig.json --noEmit",
+    "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p packages/plugin-api/tsconfig.json --noEmit && tsc -p packages/host/tsconfig.json --noEmit && tsc -p packages/server/tsconfig.json --noEmit && tsc -p apps/tui/tsconfig.json --noEmit && tsc -p plugins/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
     "test": "bun test",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test"
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test",
+    "build:plugins": "bun scripts/build-plugins.ts",
+    "build:sandbox": "sandbox/build.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

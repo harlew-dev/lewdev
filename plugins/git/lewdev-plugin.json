@@ -1,0 +1,11 @@
+{
+  "id": "git",
+  "name": "Git",
+  "version": "0.1.0",
+  "description": "The repositories in your sandboxes: status, diffs, history, branches, commits, pushes and worktrees.",
+  "apiVersion": 0,
+  "engines": { "lewdev": ">=0.4.0 <1.0.0" },
+  "main": "dist/plugin.js",
+  "permissions": ["sandbox.exec"],
+  "provides": ["git"]
+}

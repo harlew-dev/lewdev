@@ -1,0 +1,9 @@
+{
+  "name": "@lewdev-plugins/coding-agents",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lewdev/plugin-api": "workspace:*"
+  }
+}

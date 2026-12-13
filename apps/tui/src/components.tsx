@@ -2,7 +2,7 @@ import type { UsageMetric, UsageSummary } from "@lewdev/core";
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { useTerminalDimensions } from "@opentui/react";
 import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 
 import type { ActionGroup, ActionHint, PageAction } from "./actions";
 import { dockerfilePreviewLines, pastedDockerfileLines } from "./create-form";
@@ -454,19 +454,30 @@ export function UsageBar({
   );
 }
 
-export function HomeTabs({ active }: { active: "sandboxes" | "snapshots" | "account" }) {
-  const tabs = [
-    { id: "sandboxes" as const, label: "Sandboxes" },
-    { id: "snapshots" as const, label: "Snapshots" },
-    { id: "account" as const, label: "Account" },
-  ];
+export interface HomeTabInfo {
+  key: string;
+  label: string;
+}
+
+/** Plugin home tabs (and the Plugins tab), after the three built-in ones. */
+export const HomeTabsContext = createContext<HomeTabInfo[]>([]);
+
+export const BUILTIN_HOME_TABS: HomeTabInfo[] = [
+  { key: "sandboxes", label: "Sandboxes" },
+  { key: "snapshots", label: "Snapshots" },
+  { key: "account", label: "Account" },
+];
+
+export function HomeTabs({ active }: { active: string }) {
+  const extra = useContext(HomeTabsContext);
+  const tabs = [...BUILTIN_HOME_TABS, ...extra];
   return (
     <box flexDirection="row" flexShrink={0} gap={1}>
       {tabs.map((tab) => {
-        const selected = tab.id === active;
+        const selected = tab.key === active;
         return (
           <box
-            key={tab.id}
+            key={tab.key}
             paddingLeft={2}
             paddingRight={2}
             backgroundColor={selected ? colors.selection : colors.panelAlt}

@@ -14,6 +14,9 @@
   },
   "dependencies": {
     "@lewdev/core": "workspace:*",
+    "@lewdev/host": "workspace:*",
+    "@lewdev/plugin-api": "workspace:*",
+    "@lewdev/server": "workspace:*",
     "@opentui/core": "0.9.9",
     "@opentui/react": "0.9.9",
     "react": "19.3.1"

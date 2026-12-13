@@ -5,6 +5,17 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
+  "files": {
+    "includes": [
+      "**",
+      "!apps/web/src/components/ui",
+      "!apps/web/src/lib/lewui",
+      "!apps/web/src/styles/lewui",
+      "!apps/web/lewui.json",
+      "!.claude/skills/lewui",
+      "!.agents/skills/lewui"
+    ]
+  },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
@@ -30,6 +41,23 @@
     "formatter": {
       "enabled": true,
       "indentWidth": 2
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/web/src/**/*.css"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    }
+  ],
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   }
 }

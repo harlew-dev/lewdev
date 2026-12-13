@@ -252,3 +252,9 @@ export {
   verifyReleaseSignature,
   writeUpdateState,
 } from "./update.js";
+export { ensurePrivateDir } from "./private-dir.js";
+export {
+  findReattachSession,
+  LEWDEV_SESSION_NAME,
+  nextShellSessionName,
+} from "./terminal-sessions.js";

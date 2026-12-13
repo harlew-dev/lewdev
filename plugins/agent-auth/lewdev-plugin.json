@@ -1,0 +1,11 @@
+{
+  "id": "agent-auth",
+  "name": "Agent logins",
+  "version": "0.1.0",
+  "description": "Writes coding agents' logins from your agent-auth server into sandboxes, and keeps short-lived ones fresh.",
+  "apiVersion": 0,
+  "engines": { "lewdev": ">=0.4.0 <1.0.0" },
+  "main": "dist/plugin.js",
+  "permissions": ["sandbox.exec", "sandbox.files", "storage"],
+  "provides": ["credentials"]
+}

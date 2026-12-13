@@ -1,3 +1,5 @@
+import type { ViewParams } from "@lewdev/plugin-api";
+
 export interface SandboxPageTarget {
   id: string;
   label: string;
@@ -45,7 +47,23 @@ export type Page =
       newSession?: boolean;
     } & SandboxPageTarget)
   | ({ kind: "session-log"; sessionId: string; sessionName: string } & SandboxPageTarget)
-  | ({ kind: "kill-session"; sessionId: string; sessionName: string } & SandboxPageTarget);
+  | ({ kind: "kill-session"; sessionId: string; sessionName: string } & SandboxPageTarget)
+  | ({
+      kind: "plugin-view";
+      pluginId: string;
+      viewId: string;
+      params: ViewParams;
+      title: string;
+    } & SandboxPageTarget)
+  | {
+      kind: "plugin-page";
+      pluginId: string;
+      viewId: string;
+      params: ViewParams;
+      title: string;
+      /** Shown as a home tab rather than pushed as a page. */
+      home?: boolean;
+    };
 
 export const ROOT_PAGE: Page = { kind: "sandboxes" };
 export const SNAPSHOTS_PAGE: Page = { kind: "snapshots" };
@@ -57,6 +75,25 @@ export const HOME_PAGES = [ROOT_PAGE, SNAPSHOTS_PAGE, ACCOUNT_PAGE] as const;
 export type HomeTab = (typeof HOME_PAGES)[number]["kind"];
 
 /** Cycles the home tabs. `delta` is 1 for tab, -1 for shift+tab. */
+/** The tab-bar key of a home page, or null for pages that aren't home tabs. */
+export function homeKey(page: Page): string | null {
+  if (page.kind === "sandboxes" || page.kind === "snapshots" || page.kind === "account") {
+    return page.kind;
+  }
+  if (page.kind === "plugin-page" && page.home) {
+    return `plugin:${page.pluginId}:${page.viewId}`;
+  }
+  return null;
+}
+
+/** Moves along a home tab list that includes plugin tabs. */
+export function nextHomeIn(pages: readonly Page[], currentKey: string, delta = 1): Page {
+  const index = pages.findIndex((page) => homeKey(page) === currentKey);
+  const base = Math.max(index, 0);
+  const next = (base + delta + pages.length) % pages.length;
+  return pages[next] ?? ROOT_PAGE;
+}
+
 export function nextHomePage(current: HomeTab, delta = 1): Page {
   const index = HOME_PAGES.findIndex((page) => page.kind === current);
   const base = Math.max(index, 0);
@@ -103,6 +140,8 @@ const CRUMB_LABELS: Record<Page["kind"], string | null> = {
   "ssh-terminal": "Terminal",
   "session-log": "Session output",
   "kill-session": "Kill session",
+  "plugin-view": null,
+  "plugin-page": null,
 };
 
 export function currentPage(stack: Page[]): Page {
@@ -141,6 +180,7 @@ export function pageSandbox(page: Page): SandboxPageTarget | null {
     case "new-snapshot":
     case "snapshot":
     case "delete-snapshot":
+    case "plugin-page":
       return null;
     default:
       return { id: page.id, label: page.label };
@@ -154,6 +194,9 @@ export function breadcrumbTrail(stack: Page[]): string[] {
     }
     if (page.kind === "snapshot") {
       return page.name;
+    }
+    if (page.kind === "plugin-view" || page.kind === "plugin-page") {
+      return page.title;
     }
     return CRUMB_LABELS[page.kind] ?? page.kind;
   });

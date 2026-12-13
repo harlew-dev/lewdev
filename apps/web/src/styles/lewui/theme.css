@@ -1,0 +1,688 @@
+/* Source: ui.harlew.com */
+/* Component: theme */
+/* Version: 0.12.0 */
+
+/* Theme tokens. Components style themselves only through the utilities
+   below (bg-background, text-muted-foreground, rounded-control, shade-500,
+   danger-600, …), so an app restyles every component by changing these
+   variables. The defaults reproduce the Modern style exactly.
+
+   Layers, bottom up:
+   1. Ramps: --ui-shade-* (the neutral/base colour) and the status ramps
+      --ui-danger-*, --ui-success-*, --ui-warning-*, --ui-info-*. They don't
+      change with the mode; a theme swaps a whole ramp.
+   2. Semantic colours with shadcn's names (--background, --primary, …),
+      defined from the ramps with a light and a dark value. `@variant dark`
+      resolves to the app's own dark variant (class or media query).
+   3. Shape, type, elevation, density and focus tokens (--ui-*).
+   4. `@theme inline` turns each token into a Tailwind utility.
+
+   Everything sits in `@layer base`, so a theme block the app writes
+   (unlayered, from themeToCss) or a runtime theme (applyTheme) overrides it.
+   Token names are public API: see the Theming section of the README. */
+
+@layer base {
+  :root {
+    /* Ramps (Tailwind's zinc, red, lime, amber, blue, as literal values:
+       Tailwind drops palette variables no utility uses). */
+
+    /* The neutral ramp: greys for text, surfaces and borders. */
+    --ui-shade-50: oklch(98.5% 0 none);
+    --ui-shade-100: oklch(96.7% 0.001 286.375);
+    --ui-shade-200: oklch(92% 0.004 286.32);
+    --ui-shade-300: oklch(87.1% 0.006 286.286);
+    --ui-shade-400: oklch(70.5% 0.015 286.067);
+    --ui-shade-500: oklch(55.2% 0.016 285.938);
+    --ui-shade-600: oklch(44.2% 0.017 285.786);
+    --ui-shade-700: oklch(37% 0.013 285.805);
+    --ui-shade-800: oklch(27.4% 0.006 286.033);
+    --ui-shade-900: oklch(21% 0.006 285.885);
+    --ui-shade-950: oklch(14.1% 0.005 285.823);
+
+    /* The danger ramp: errors and destructive actions. */
+    --ui-danger-50: oklch(97.1% 0.013 17.38);
+    --ui-danger-100: oklch(93.6% 0.032 17.717);
+    --ui-danger-200: oklch(88.5% 0.062 18.334);
+    --ui-danger-300: oklch(80.8% 0.114 19.571);
+    --ui-danger-400: oklch(70.4% 0.191 22.216);
+    --ui-danger-500: oklch(63.7% 0.237 25.331);
+    --ui-danger-600: oklch(57.7% 0.245 27.325);
+    --ui-danger-700: oklch(50.5% 0.213 27.518);
+    --ui-danger-800: oklch(44.4% 0.177 26.899);
+    --ui-danger-900: oklch(39.6% 0.141 25.723);
+    --ui-danger-950: oklch(25.8% 0.092 26.042);
+
+    /* The success ramp: confirmations and positive states. */
+    --ui-success-50: oklch(98.6% 0.031 120.757);
+    --ui-success-100: oklch(96.7% 0.067 122.328);
+    --ui-success-200: oklch(93.8% 0.127 124.321);
+    --ui-success-300: oklch(89.7% 0.196 126.665);
+    --ui-success-400: oklch(84.1% 0.238 128.85);
+    --ui-success-500: oklch(76.8% 0.233 130.85);
+    --ui-success-600: oklch(64.8% 0.2 131.684);
+    --ui-success-700: oklch(53.2% 0.157 131.589);
+    --ui-success-800: oklch(45.3% 0.124 130.933);
+    --ui-success-900: oklch(40.5% 0.101 131.063);
+    --ui-success-950: oklch(27.4% 0.072 132.109);
+
+    /* The warning ramp: cautions. */
+    --ui-warning-50: oklch(98.7% 0.022 95.277);
+    --ui-warning-100: oklch(96.2% 0.059 95.617);
+    --ui-warning-200: oklch(92.4% 0.12 95.746);
+    --ui-warning-300: oklch(87.9% 0.169 91.605);
+    --ui-warning-400: oklch(82.8% 0.189 84.429);
+    --ui-warning-500: oklch(76.9% 0.188 70.08);
+    --ui-warning-600: oklch(66.6% 0.179 58.318);
+    --ui-warning-700: oklch(55.5% 0.163 48.998);
+    --ui-warning-800: oklch(47.3% 0.137 46.201);
+    --ui-warning-900: oklch(41.4% 0.112 45.904);
+    --ui-warning-950: oklch(27.9% 0.077 45.635);
+
+    /* The info ramp: informational notices and states. */
+    --ui-info-50: oklch(97% 0.014 254.604);
+    --ui-info-100: oklch(93.2% 0.032 255.585);
+    --ui-info-200: oklch(88.2% 0.059 254.128);
+    --ui-info-300: oklch(80.9% 0.105 251.813);
+    --ui-info-400: oklch(70.7% 0.165 254.624);
+    --ui-info-500: oklch(62.3% 0.214 259.815);
+    --ui-info-600: oklch(54.6% 0.245 262.881);
+    --ui-info-700: oklch(48.8% 0.243 264.376);
+    --ui-info-800: oklch(42.4% 0.199 265.638);
+    --ui-info-900: oklch(37.9% 0.146 265.522);
+    --ui-info-950: oklch(28.2% 0.091 267.935);
+
+    /* Semantic colours, light values. */
+
+    --background: #fff; /* The page. */
+    --foreground: var(--ui-shade-950); /* Body text and icons. */
+    --card: #fff; /* Cards, drawers, toasts and other raised surfaces. */
+    --card-foreground: var(--foreground); /* Text on --card. */
+    /* Menus and select popups; translucent with --ui-popover-blur. */
+    --popover: color-mix(in oklab, #fff 60%, transparent);
+    --popover-foreground: var(--foreground); /* Text in menus and popups. */
+    --tooltip: var(--ui-shade-900); /* The tooltip's fill. */
+    --tooltip-foreground: #fff; /* Text in a tooltip. */
+    /* The dialog backdrop. */
+    --overlay: color-mix(in oklab, var(--ui-shade-950) 25%, transparent);
+    --muted: color-mix(in oklab, var(--ui-shade-950) 2.5%, transparent); /* A faint tint for quiet areas: a code block, a card's media. */
+    --muted-foreground: var(--ui-shade-500); /* Secondary text: descriptions, captions, placeholders. */
+    /* Lighter than muted and below AA contrast: only for text the reader can
+       skip (decoration, a de-emphasised repeat), never the only place
+       information lives. */
+    --subtle-foreground: var(--ui-shade-400);
+    /* shadcn's meaning: the subtle highlight (hovered option, current
+       menu item), not the brand colour. The brand colour is --primary. */
+    --accent: color-mix(in oklab, var(--ui-shade-950) 5%, transparent);
+    --accent-foreground: var(--foreground); /* Text on --accent. */
+    /* The brand fill: primary Button, checked Checkbox/Radio/Switch. */
+    --primary: var(--ui-shade-900);
+    --primary-foreground: #fff; /* Text and icons on --primary. */
+    /* The fill's 1px edge, under the Button's inner highlight. */
+    --primary-border: color-mix(in oklab, var(--ui-shade-950) 90%, transparent);
+    /* Icons on the fill, and on hover/press. */
+    --primary-icon: var(--ui-shade-400);
+    --primary-icon-active: var(--ui-shade-300);
+    /* The brand colour as text or an icon on --background. */
+    --primary-content: var(--ui-shade-950);
+    --secondary: var(--ui-shade-100); /* A quiet fill: the secondary Button, filled cards, a user's chat message. */
+    --secondary-foreground: var(--foreground); /* Text on --secondary. */
+    --border: color-mix(in oklab, var(--ui-shade-950) 10%, transparent); /* Borders and dividers. */
+    --input: color-mix(in oklab, var(--ui-shade-950) 10%, transparent); /* The border of form controls. */
+    --ring: oklch(62.3% 0.214 259.815); /* The focus ring. */
+    /* Selected days, the highlighted select check, chosen combobox
+       options: the default blue. */
+    --selection: oklch(62.3% 0.214 259.815);
+    --selection-foreground: #fff; /* Text on --selection. */
+    --destructive: var(--ui-danger-600); /* The danger fill: a danger Button. */
+    --destructive-foreground: #fff; /* Text on --destructive. */
+    --destructive-content: var(--ui-danger-600); /* Danger as text or an icon on the background. */
+    --success: var(--ui-success-600); /* The success fill. */
+    --success-foreground: #fff; /* Text on --success. */
+    --success-content: var(--ui-success-700); /* Success as text or an icon on the background. */
+    --warning: var(--ui-warning-500); /* The warning fill. */
+    --warning-foreground: var(--ui-shade-950); /* Text on --warning. */
+    --warning-content: var(--ui-warning-700); /* Warning as text or an icon on the background. */
+    --info: var(--ui-info-600); /* The info fill. */
+    --info-foreground: #fff; /* Text on --info. */
+    --info-content: var(--ui-info-700); /* Info as text or an icon on the background. */
+    /* Chart series, in order, and the single-series mark (BarList,
+       Sparkline, Meter). */
+    --chart: oklch(58.8% 0.158 241.966);
+    --chart-1: oklch(58.8% 0.158 241.966);
+    --chart-2: oklch(64.6% 0.222 41.116);
+    --chart-3: oklch(59.6% 0.145 163.225);
+    --chart-4: oklch(54.1% 0.281 293.009);
+    --chart-5: oklch(65.6% 0.241 354.308);
+    /* The canvas around SidebarLayout's inset panel on desktop. */
+    --sidebar: var(--ui-shade-100);
+    --sidebar-foreground: var(--foreground); /* Text on --sidebar. */
+    --sidebar-primary: var(--primary); /* shadcn's sidebar brand fill; lewui's layouts don't use it. */
+    --sidebar-primary-foreground: var(--primary-foreground); /* Text on --sidebar-primary. */
+    --sidebar-accent: color-mix(in oklab, var(--ui-shade-950) 5%, transparent); /* shadcn's sidebar highlight; lewui's layouts don't use it. */
+    --sidebar-accent-foreground: var(--foreground); /* Text on --sidebar-accent. */
+    --sidebar-border: color-mix(in oklab, var(--ui-shade-950) 5%, transparent); /* Borders on --sidebar. */
+    --sidebar-ring: var(--ring); /* The focus ring on --sidebar. */
+    /* A Notice's four variants: background, text and border. */
+    --notice-info-bg: var(--ui-info-50);
+    --notice-info-fg: var(--ui-info-800);
+    --notice-info-border: color-mix(in oklab, var(--ui-info-600) 15%, transparent);
+    --notice-success-bg: var(--ui-success-50);
+    --notice-success-fg: var(--ui-success-800);
+    --notice-success-border: color-mix(in oklab, var(--ui-success-600) 15%, transparent);
+    --notice-warning-bg: var(--ui-warning-50);
+    --notice-warning-fg: var(--ui-warning-800);
+    --notice-warning-border: color-mix(in oklab, var(--ui-warning-600) 20%, transparent);
+    --notice-error-bg: var(--ui-danger-50);
+    --notice-error-fg: var(--ui-danger-800);
+    --notice-error-border: color-mix(in oklab, var(--ui-danger-600) 10%, transparent);
+    /* Highlighted code (CodeBlock, CodeTabs) takes one colour per kind of
+       token, each with WCAG AA contrast on the surface the code sits on. In
+       dark mode each is its --syntax-dark-* value. Text no group claims
+       (variables, plain words) keeps the block's own colour. */
+
+    --syntax-keyword: oklch(51.4% 0.222 16.935); /* Keywords (import, const, if, return) and removed diff lines. */
+    --syntax-string: oklch(50.8% 0.118 165.612); /* Strings and added diff lines. */
+    --syntax-function: oklch(54.1% 0.281 293.009); /* Function and method names. */
+    --syntax-type: oklch(55.4% 0.135 66.442); /* Types, classes, and HTML and JSX tags. */
+    --syntax-constant: oklch(55.3% 0.195 38.402); /* Numbers, booleans, null and constants. */
+    --syntax-property: oklch(50% 0.134 242.749); /* Object, JSON and CSS properties, and HTML and JSX attributes. */
+    --syntax-comment: var(--ui-shade-500); /* Comments. */
+    --syntax-punctuation: var(--ui-shade-600); /* Punctuation and operators. */
+    /* The syntax colours on a dark surface, in either mode: the dark
+       CodeBlock, and every code block in dark mode. */
+
+    --syntax-dark-keyword: oklch(71.2% 0.194 13.428); /* Keywords on dark code. */
+    --syntax-dark-string: oklch(76.5% 0.177 163.223); /* Strings on dark code. */
+    --syntax-dark-function: oklch(70.2% 0.183 293.541); /* Function names on dark code. */
+    --syntax-dark-type: oklch(85.2% 0.199 91.936); /* Types and tags on dark code. */
+    --syntax-dark-constant: oklch(75% 0.183 55.934); /* Numbers and constants on dark code. */
+    --syntax-dark-property: oklch(74.6% 0.16 232.661); /* Properties and attributes on dark code. */
+    --syntax-dark-comment: var(--ui-shade-400); /* Comments on dark code. */
+    --syntax-dark-punctuation: var(--ui-shade-300); /* Punctuation and operators on dark code. */
+
+    /* A file's kind, on its icon in a Composer attachment tile: spreadsheets
+       green, documents blue, and so on. In dark mode each is lighter. */
+
+    --file-document: oklch(54.6% 0.245 262.881); /* Word and other documents. */
+    --file-pdf: oklch(57.7% 0.245 27.325); /* PDFs. */
+    --file-spreadsheet: oklch(52.7% 0.154 150.069); /* Spreadsheets and CSV. */
+    --file-presentation: oklch(64.6% 0.222 41.116); /* Slide decks. */
+    --file-code: oklch(54.1% 0.281 293.009); /* Source code and data files. */
+    --file-image: oklch(58.8% 0.158 241.966); /* Images without a thumbnail. */
+    --file-video: oklch(59.2% 0.249 0.584); /* Video. */
+    --file-audio: oklch(60% 0.118 184.704); /* Audio. */
+    --file-archive: oklch(55.5% 0.163 48.998); /* Zip and other archives. */
+
+    /* Shape: radius by role. */
+
+    --ui-radius-selector: 0.3125rem; /* Checkbox */
+    --ui-radius-tag: 0.375rem; /* Badge, Tooltip, small marks */
+    --ui-radius-control: 0.5rem; /* Button, Input, nav items */
+    --ui-radius-container: 0.75rem; /* menus, Toast, sections */
+    /* Options inside a container's p-1, so their corners stay concentric. */
+    --ui-radius-item: max(0px, calc(var(--ui-radius-container) - 0.25rem));
+    /* Multi-line boxes and inset panels (Textarea, Notice, layout panels):
+       the control radius, but never rounder than a container, so a pill
+       control theme doesn't turn them into pills. */
+    --ui-radius-panel: min(var(--ui-radius-control), var(--ui-radius-container));
+    /* Extra inline padding a pill control gives its text so it clears the
+       round ends: nothing up to a 0.75rem control radius, 0.25rem at a pill.
+       The *-control-N utilities add it to a spacing step. */
+    --ui-control-inset: calc(max(0rem, min(var(--ui-radius-control), 1.125rem) - 0.75rem) * 0.667);
+    --ui-radius-dialog: 1rem; /* Dialog; its phone sheet is 1.5x */
+
+    /* Type. */
+
+    --ui-font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif; /* Body and UI text. */
+    --ui-font-heading: var(--ui-font-sans); /* Headings. */
+    --ui-font-mono:
+      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+      "Courier New", monospace; /* Code. */
+    --ui-heading-weight: 600; /* Headings' weight. */
+    /* Large headings only (about 1.25rem and up): at 14-16px a serif's word
+       spaces close up under tight tracking. */
+    --ui-heading-tracking: normal;
+    /* The type scale. Display, Heading, Subheading, Eyebrow, Lead, Text,
+       Caption, List, Blockquote, Kbd and Workflow's pin labels take their
+       sizes from these steps, so a style or an app theme resizes all of them
+       here. Line heights stay with each component: fixed for body text,
+       relative for display. */
+
+    /* A step of the type scale. */
+    --ui-text-2xs: 0.625rem;
+    --ui-text-xs: 0.75rem;
+    --ui-text-sm: 0.875rem;
+    --ui-text-base: 1rem;
+    --ui-text-lg: 1.125rem;
+    --ui-text-xl: 1.25rem;
+    --ui-text-2xl: 1.5rem;
+    --ui-text-3xl: 1.875rem;
+    --ui-text-4xl: 2.25rem;
+    --ui-text-5xl: 3rem;
+    --ui-text-6xl: 3.75rem;
+
+    /* Motion. Enter and exit share one strong ease-out; loops are linear.
+       An exit is shorter than its enter, by size. */
+
+    /* How long one kind of motion takes; -exit is for leaving. */
+    --ui-duration-tooltip: 150ms;
+    --ui-duration-tooltip-exit: 100ms;
+    --ui-duration-menu: 200ms;
+    --ui-duration-menu-exit: 150ms;
+    --ui-duration-dialog: 300ms;
+    --ui-duration-dialog-exit: 200ms;
+    --ui-duration-drawer: 300ms;
+    --ui-duration-drawer-exit: 200ms;
+    --ui-duration-page: 200ms;
+    --ui-duration-page-exit: 150ms;
+    --ui-duration-press: 150ms;
+    --ui-duration-toast: 220ms;
+    --ui-duration-toast-exit: 150ms;
+    --ui-ease-out: cubic-bezier(0.2, 0, 0, 1); /* The curve of every enter and exit. */
+    --ui-popup-travel: 0.25rem; /* How far a menu or popover slides as it opens. */
+    --ui-press-scale: 0.96; /* How far a pressed button shrinks. */
+    --ui-page-travel-x: 0; /* Where PageTransition's content starts across: 0.75rem (from the right) for slide. */
+    --ui-page-travel-y: 0.375rem; /* Where PageTransition's content starts down: 0.375rem (below) for rise. */
+    --ui-page-scale: 1; /* The scale PageTransition's content starts at: 0.98 for scale. */
+
+    /* The z-index of an overlay layer. Page content stays below 40. */
+    --ui-z-progress: 40;
+    --ui-z-dialog: 50;
+    --ui-z-popover: 60;
+    --ui-z-tooltip: 70;
+    --ui-z-toast: 80;
+
+    /* Elevation, focus, density. */
+
+    --ui-shadow-surface:
+      0 1px 2px -1px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.04); /* Cards and panels. */
+    --ui-shadow-control:
+      0 1px 2px -1px rgb(0 0 0 / 0.08), 0 2px 4px rgb(0 0 0 / 0.05); /* Buttons and inputs. */
+    --ui-shadow-overlay:
+      0 8px 16px -4px rgb(0 0 0 / 0.12), 0 16px 32px -8px rgb(0 0 0 / 0.12); /* Menus, popovers and dialogs. */
+    --ui-popover-blur: 24px; /* The blur behind a translucent menu. */
+    --ui-ring-width: 2px; /* The focus ring's width. */
+    --ui-ring-offset: 2px; /* The gap between a control and its focus ring. */
+    /* Scales the vertical padding of controls and list items. */
+    --ui-density: 1;
+    /* Line width in px of outline icons, at every size. */
+    --ui-icon-stroke: 1.5;
+
+    @variant dark {
+      --background: var(--ui-shade-900);
+      --foreground: #fff;
+      --card: var(--ui-shade-900);
+      --popover: color-mix(in oklab, var(--ui-shade-800) 60%, transparent);
+      --tooltip: var(--ui-shade-700);
+      --overlay: color-mix(in oklab, var(--ui-shade-950) 50%, transparent);
+      --muted: color-mix(in oklab, #fff 2.5%, transparent);
+      --muted-foreground: var(--ui-shade-400);
+      --subtle-foreground: var(--ui-shade-500);
+      --accent: color-mix(in oklab, #fff 10%, transparent);
+      --primary: var(--ui-shade-600);
+      --primary-border: color-mix(in oklab, #fff 5%, transparent);
+      --primary-content: #fff;
+      --secondary: var(--ui-shade-800);
+      --border: color-mix(in oklab, #fff 10%, transparent);
+      --input: color-mix(in oklab, #fff 10%, transparent);
+      --destructive: var(--ui-danger-500);
+      --destructive-content: var(--ui-danger-500);
+      --success-content: var(--ui-success-400);
+      --warning-content: var(--ui-warning-400);
+      --info-content: var(--ui-info-400);
+      --chart: oklch(68.5% 0.169 237.323);
+      --chart-4: oklch(60.6% 0.25 292.717);
+      --sidebar: var(--ui-shade-950);
+      --sidebar-accent: color-mix(in oklab, #fff 5%, transparent);
+      --sidebar-border: color-mix(in oklab, #fff 5%, transparent);
+      --notice-info-bg: color-mix(in oklab, var(--ui-info-500) 10%, transparent);
+      --notice-info-fg: var(--ui-info-200);
+      --notice-info-border: color-mix(in oklab, var(--ui-info-400) 20%, transparent);
+      --notice-success-bg: color-mix(in oklab, var(--ui-success-400) 10%, transparent);
+      --notice-success-fg: var(--ui-success-300);
+      --notice-success-border: color-mix(in oklab, var(--ui-success-400) 20%, transparent);
+      --notice-warning-bg: color-mix(in oklab, var(--ui-warning-400) 10%, transparent);
+      --notice-warning-fg: var(--ui-warning-300);
+      --notice-warning-border: color-mix(in oklab, var(--ui-warning-400) 20%, transparent);
+      --notice-error-bg: color-mix(in oklab, var(--ui-danger-500) 10%, transparent);
+      --notice-error-fg: var(--ui-danger-300);
+      --notice-error-border: color-mix(in oklab, var(--ui-danger-500) 20%, transparent);
+      --syntax-keyword: var(--syntax-dark-keyword);
+      --syntax-string: var(--syntax-dark-string);
+      --syntax-function: var(--syntax-dark-function);
+      --syntax-type: var(--syntax-dark-type);
+      --syntax-constant: var(--syntax-dark-constant);
+      --syntax-property: var(--syntax-dark-property);
+      --syntax-comment: var(--syntax-dark-comment);
+      --syntax-punctuation: var(--syntax-dark-punctuation);
+      --file-document: oklch(70.7% 0.165 254.624);
+      --file-pdf: oklch(70.4% 0.191 22.216);
+      --file-spreadsheet: oklch(79.2% 0.209 151.711);
+      --file-presentation: oklch(75% 0.183 55.934);
+      --file-code: oklch(70.2% 0.183 293.541);
+      --file-image: oklch(74.6% 0.16 232.661);
+      --file-video: oklch(71.8% 0.202 349.761);
+      --file-audio: oklch(77.7% 0.152 181.912);
+      --file-archive: oklch(82.8% 0.189 84.429);
+      /* Dark shadows are denser; components draw their own 1px edge. */
+      --ui-shadow-surface: 0 1px 2px -1px rgb(0 0 0 / 0.4);
+      --ui-shadow-control: 0 2px 4px -1px rgb(0 0 0 / 0.5);
+      --ui-shadow-overlay:
+        0 12px 24px -6px rgb(0 0 0 / 0.5), 0 24px 48px -12px rgb(0 0 0 / 0.4);
+    }
+  }
+}
+
+/* Role-named type, the shared easing curve and loop animations. Each text
+   role carries its size, unitless line-height and weight, so a component
+   writes text-title instead of three decisions. */
+@theme {
+  /* Type roles: each sets a size, line height and weight. */
+  --text-display: 2.25rem;
+  --text-display--line-height: 1.1;
+  --text-display--font-weight: 600;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.2;
+  --text-title--font-weight: 600;
+  --text-heading: 1.125rem;
+  --text-heading--line-height: 1.3;
+  --text-heading--font-weight: 600;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-body--font-weight: 400;
+  --text-ui: 0.875rem;
+  --text-ui--line-height: 1.4;
+  --text-ui--font-weight: 500;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.4;
+  --text-caption--font-weight: 400;
+
+  /* The shared ease-out, for transitions in app code. */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --animate-shimmer: ui-shimmer 1.6s linear infinite; /* Skeleton's shimmer. */
+  --animate-shimmer-pause: ui-shimmer-pause 2.4s linear infinite; /* TextShimmer's band, with a rest. */
+  --animate-progress: ui-progress 1.4s linear infinite; /* An indeterminate progress bar. */
+  --animate-upload-ring: ui-upload-ring 1.4s linear infinite; /* An upload without reported progress: a segment travelling round a Composer tile's edge (a path with pathLength 1). */
+  --animate-spinner-blocks: ui-spinner-blocks var(--ui-spinner-duration, 1300ms)
+    ease-in-out infinite; /* Spinner's blocks. */
+  /* A brief accent wash on something that just arrived (a step an agent
+     added to its plan), fading back to nothing. */
+  --animate-wash: ui-wash 1.8s ease-out;
+}
+
+@keyframes ui-wash {
+  from {
+    background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes ui-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* TextShimmer: the band crosses the text in the first 72% of the cycle, then
+   rests off the end so the label reads still for a beat. With a 300% wide
+   background, 100% puts the band before the text and 0% puts it past. */
+@keyframes ui-shimmer-pause {
+  from {
+    background-position: 100% 0;
+  }
+  72%,
+  to {
+    background-position: 0% 0;
+  }
+}
+
+@keyframes ui-upload-ring {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes ui-progress {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 300% 0;
+  }
+}
+
+@keyframes ui-spinner-blocks {
+  0%,
+  70%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-tooltip: var(--tooltip);
+  --color-tooltip-foreground: var(--tooltip-foreground);
+  --color-overlay: var(--overlay);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-border: var(--primary-border);
+  --color-primary-content: var(--primary-content);
+  --color-primary-icon: var(--primary-icon);
+  --color-primary-icon-active: var(--primary-icon-active);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-selection: var(--selection);
+  --color-selection-foreground: var(--selection-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-content: var(--destructive-content);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-content: var(--success-content);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-content: var(--warning-content);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-content: var(--info-content);
+  --color-chart: var(--chart);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-notice-info-bg: var(--notice-info-bg);
+  --color-notice-info-fg: var(--notice-info-fg);
+  --color-notice-info-border: var(--notice-info-border);
+  --color-notice-success-bg: var(--notice-success-bg);
+  --color-notice-success-fg: var(--notice-success-fg);
+  --color-notice-success-border: var(--notice-success-border);
+  --color-notice-warning-bg: var(--notice-warning-bg);
+  --color-notice-warning-fg: var(--notice-warning-fg);
+  --color-notice-warning-border: var(--notice-warning-border);
+  --color-notice-error-bg: var(--notice-error-bg);
+  --color-notice-error-fg: var(--notice-error-fg);
+  --color-notice-error-border: var(--notice-error-border);
+
+  --color-syntax-keyword: var(--syntax-keyword);
+  --color-syntax-string: var(--syntax-string);
+  --color-syntax-function: var(--syntax-function);
+  --color-syntax-type: var(--syntax-type);
+  --color-syntax-constant: var(--syntax-constant);
+  --color-syntax-property: var(--syntax-property);
+  --color-syntax-comment: var(--syntax-comment);
+  --color-syntax-punctuation: var(--syntax-punctuation);
+
+  --color-file-document: var(--file-document);
+  --color-file-pdf: var(--file-pdf);
+  --color-file-spreadsheet: var(--file-spreadsheet);
+  --color-file-presentation: var(--file-presentation);
+  --color-file-code: var(--file-code);
+  --color-file-image: var(--file-image);
+  --color-file-video: var(--file-video);
+  --color-file-audio: var(--file-audio);
+  --color-file-archive: var(--file-archive);
+
+  --color-shade-50: var(--ui-shade-50);
+  --color-shade-100: var(--ui-shade-100);
+  --color-shade-200: var(--ui-shade-200);
+  --color-shade-300: var(--ui-shade-300);
+  --color-shade-400: var(--ui-shade-400);
+  --color-shade-500: var(--ui-shade-500);
+  --color-shade-600: var(--ui-shade-600);
+  --color-shade-700: var(--ui-shade-700);
+  --color-shade-800: var(--ui-shade-800);
+  --color-shade-900: var(--ui-shade-900);
+  --color-shade-950: var(--ui-shade-950);
+  --color-danger-50: var(--ui-danger-50);
+  --color-danger-100: var(--ui-danger-100);
+  --color-danger-200: var(--ui-danger-200);
+  --color-danger-300: var(--ui-danger-300);
+  --color-danger-400: var(--ui-danger-400);
+  --color-danger-500: var(--ui-danger-500);
+  --color-danger-600: var(--ui-danger-600);
+  --color-danger-700: var(--ui-danger-700);
+  --color-danger-800: var(--ui-danger-800);
+  --color-danger-900: var(--ui-danger-900);
+  --color-danger-950: var(--ui-danger-950);
+  --color-success-50: var(--ui-success-50);
+  --color-success-100: var(--ui-success-100);
+  --color-success-200: var(--ui-success-200);
+  --color-success-300: var(--ui-success-300);
+  --color-success-400: var(--ui-success-400);
+  --color-success-500: var(--ui-success-500);
+  --color-success-600: var(--ui-success-600);
+  --color-success-700: var(--ui-success-700);
+  --color-success-800: var(--ui-success-800);
+  --color-success-900: var(--ui-success-900);
+  --color-success-950: var(--ui-success-950);
+  --color-warning-50: var(--ui-warning-50);
+  --color-warning-100: var(--ui-warning-100);
+  --color-warning-200: var(--ui-warning-200);
+  --color-warning-300: var(--ui-warning-300);
+  --color-warning-400: var(--ui-warning-400);
+  --color-warning-500: var(--ui-warning-500);
+  --color-warning-600: var(--ui-warning-600);
+  --color-warning-700: var(--ui-warning-700);
+  --color-warning-800: var(--ui-warning-800);
+  --color-warning-900: var(--ui-warning-900);
+  --color-warning-950: var(--ui-warning-950);
+  --color-info-50: var(--ui-info-50);
+  --color-info-100: var(--ui-info-100);
+  --color-info-200: var(--ui-info-200);
+  --color-info-300: var(--ui-info-300);
+  --color-info-400: var(--ui-info-400);
+  --color-info-500: var(--ui-info-500);
+  --color-info-600: var(--ui-info-600);
+  --color-info-700: var(--ui-info-700);
+  --color-info-800: var(--ui-info-800);
+  --color-info-900: var(--ui-info-900);
+  --color-info-950: var(--ui-info-950);
+
+  --radius-selector: var(--ui-radius-selector);
+  --radius-tag: var(--ui-radius-tag);
+  /* Capped so a pill theme keeps one-line controls (up to 48px tall) round
+     without turning taller boxes that share the role into ovals. */
+  --radius-control: min(var(--ui-radius-control), 1.5rem);
+  --radius-item: var(--ui-radius-item);
+  --radius-panel: var(--ui-radius-panel);
+  /* Fully round (switch tracks, progress bars, step numbers) unless the theme
+     is square: a zero control radius makes it 0 too. */
+  --radius-round: min(var(--ui-radius-control) * 999, 9999px);
+  --radius-container: var(--ui-radius-container);
+  --radius-dialog: var(--ui-radius-dialog);
+
+  --font-sans: var(--ui-font-sans);
+  --font-sans--font-feature-settings: "cv11";
+  --font-heading: var(--ui-font-heading);
+  --font-mono: var(--ui-font-mono);
+
+  --shadow-surface: var(--ui-shadow-surface);
+  --shadow-control: var(--ui-shadow-control);
+  --shadow-overlay: var(--ui-shadow-overlay);
+}
+
+/* The keyboard focus indicator: data-focus:focus-ring (or
+   focus-visible:focus-ring). Width, offset and colour come from the theme. */
+@utility focus-ring {
+  outline-style: solid;
+  outline-width: var(--ui-ring-width);
+  outline-offset: var(--ui-ring-offset);
+  outline-color: var(--ring);
+}
+
+/* Code on an always-dark surface: the dark syntax colours in either mode.
+   The dark CodeBlock sets it. */
+@utility syntax-dark {
+  --syntax-keyword: var(--syntax-dark-keyword);
+  --syntax-string: var(--syntax-dark-string);
+  --syntax-function: var(--syntax-dark-function);
+  --syntax-type: var(--syntax-dark-type);
+  --syntax-constant: var(--syntax-dark-constant);
+  --syntax-property: var(--syntax-dark-property);
+  --syntax-comment: var(--syntax-dark-comment);
+  --syntax-punctuation: var(--syntax-dark-punctuation);
+}
+
+/* A control's inline padding or offset: a spacing step plus the theme's
+   pill inset, e.g. px-control-3 or end-control-2. */
+@utility px-control-* {
+  padding-inline: calc(--spacing(--value(number)) + var(--ui-control-inset));
+}
+@utility ps-control-* {
+  padding-inline-start: calc(--spacing(--value(number)) + var(--ui-control-inset));
+}
+@utility pe-control-* {
+  padding-inline-end: calc(--spacing(--value(number)) + var(--ui-control-inset));
+}
+@utility start-control-* {
+  inset-inline-start: calc(--spacing(--value(number)) + var(--ui-control-inset));
+}
+@utility end-control-* {
+  inset-inline-end: calc(--spacing(--value(number)) + var(--ui-control-inset));
+}
+
+/* A field's text: the UI role on a fine pointer, never below 16px on a
+   coarse one, where Safari zooms the page for smaller text. */
+@utility text-field {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  @media (pointer: coarse) {
+    font-size: 1rem;
+  }
+}

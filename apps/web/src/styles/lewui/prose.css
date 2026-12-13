@@ -1,0 +1,224 @@
+/* Source: ui.harlew.com */
+/* Component: prose */
+/* Version: 0.12.0 */
+
+/* Prose typography. Prose's content is rendered markdown, a changelog, a
+   policy: elements that arrive without classes. The scope starts at the
+   component's data-slot and stops before a `data-not-prose` element, so an
+   embedded component (a card, a live example) keeps its own type. A Prose
+   inside such a wrapper starts a fresh scope and styles its content normally.
+   Headings get a scroll margin for a sticky header (DocsLayout's is 4rem).
+   Code blocks are dark in both themes.
+
+   The rules sit in the components layer so a utility passed in `className`
+   still overrides them. */
+@layer components {
+  @scope ([data-slot="prose"]) to ([data-not-prose]) {
+    :scope {
+      font-size: 1rem;
+      line-height: 1.75rem;
+      color: var(--ui-shade-700);
+
+      @variant dark {
+        color: var(--ui-shade-300);
+      }
+    }
+
+    /* A first element never adds space above the block. */
+    :scope > :first-child {
+      margin-top: 0;
+    }
+
+    /* Headings */
+    :scope :is(h2, h3, h4) {
+      scroll-margin-top: var(--ui-prose-scroll-margin, 6rem);
+      font-family: var(--ui-font-heading);
+      font-weight: var(--ui-heading-weight);
+      letter-spacing: -0.025em;
+      color: var(--foreground);
+    }
+
+    /* Tight tracking only at h2's size and up: smaller serif headings would
+       lose the space between words. */
+    :scope :is(h3, h4) {
+      letter-spacing: normal;
+    }
+
+    :scope h2 {
+      margin-top: 3rem;
+      margin-bottom: 1rem;
+      font-size: 1.25rem;
+      line-height: 1.75rem;
+    }
+
+    :scope h3 {
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+      font-size: 1.125rem;
+      line-height: 1.75rem;
+    }
+
+    :scope h4 {
+      margin-top: 1.5rem;
+      margin-bottom: 0.5rem;
+      font-size: 1rem;
+      line-height: 1.75rem;
+    }
+
+    /* Blocks */
+    /* A CodeBlock is spaced as a whole; its own <pre>, however deep, sits
+       flush in it. */
+    :scope :is(p, ul, ol, blockquote, table, [data-slot="code-block"]) {
+      margin-block: 1.25rem;
+    }
+
+    :scope pre:not([data-slot="code-block"] pre) {
+      margin-block: 1.25rem;
+    }
+
+    :scope :is(ul, ol) {
+      padding-left: 1.5rem;
+    }
+
+    :scope ul {
+      list-style-type: disc;
+    }
+
+    :scope ol {
+      list-style-type: decimal;
+    }
+
+    :scope li {
+      margin-block: 0.375rem;
+      padding-left: 0.25rem;
+    }
+
+    :scope li > :is(ul, ol) {
+      margin-block: 0.375rem;
+    }
+
+    :scope li::marker {
+      color: var(--ui-shade-400);
+    }
+
+    /* The variant sits on the item, not the marker pseudo-element. */
+    :scope li {
+      @variant dark {
+        &::marker {
+          color: var(--ui-shade-500);
+        }
+      }
+    }
+
+    :scope blockquote {
+      border-left: 2px solid
+        color-mix(in oklab, var(--foreground) 10%, transparent);
+      padding-left: 1rem;
+      color: var(--ui-shade-600);
+
+      @variant dark {
+        border-color: color-mix(in oklab, var(--foreground) 15%, transparent);
+        color: var(--ui-shade-400);
+      }
+    }
+
+    :scope hr {
+      margin-block: 2.5rem;
+      border-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+    }
+
+    /* Inline */
+    :scope a {
+      font-weight: 500;
+      color: var(--foreground);
+      text-decoration-line: underline;
+      text-decoration-color: color-mix(
+        in oklab,
+        var(--foreground) 30%,
+        transparent
+      );
+      text-underline-offset: 2px;
+    }
+
+    :scope a:hover {
+      text-decoration-color: var(--foreground);
+    }
+
+    /* A link in a heading (its permalink) reads as the heading, not a link. */
+    :scope :is(h2, h3, h4) a {
+      font-family: inherit;
+      text-decoration-line: none;
+    }
+
+    :scope strong {
+      font-weight: 600;
+      color: var(--foreground);
+    }
+
+    :scope :not(pre) > code {
+      border-radius: var(--ui-radius-tag);
+      background-color: var(--accent);
+      padding: 0.125rem 0.375rem;
+      font-size: 0.875em;
+      font-weight: 500;
+      color: var(--foreground);
+      /* A long URL or path breaks instead of widening the page. */
+      overflow-wrap: anywhere;
+    }
+
+    /* Tables */
+    :scope table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+      line-height: 1.5rem;
+    }
+
+    :scope th {
+      border-bottom: 1px solid
+        color-mix(in oklab, var(--foreground) 10%, transparent);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      font-weight: 600;
+      color: var(--foreground);
+    }
+
+    :scope td {
+      border-bottom: 1px solid
+        color-mix(in oklab, var(--foreground) 5%, transparent);
+      padding: 0.5rem 0.75rem;
+      vertical-align: top;
+    }
+
+    :scope :is(th, td):first-child {
+      padding-left: 0;
+    }
+
+    /* Code blocks: a bare <pre>. A CodeBlock styles its own. */
+    :scope pre:not([data-slot="code-block"] pre) {
+      overflow-x: auto;
+      border-radius: var(--ui-radius-container);
+      background-color: var(--ui-shade-950);
+      padding: 1rem;
+      font-size: 0.875rem;
+      line-height: 1.5rem;
+      color: var(--ui-shade-100);
+
+      /* The code surface is dark in both themes. Its edge is a 1px border
+         rather than a box-shadow, so it stays even at a fractional zoom; the
+         padding is a pixel less to make room. */
+      @variant dark {
+        background-color: color-mix(in oklab, black 40%, transparent);
+        border: 1px solid
+          color-mix(in oklab, var(--foreground) 10%, transparent);
+        padding: calc(1rem - 1px);
+      }
+    }
+
+    :scope pre code {
+      background-color: transparent;
+      padding: 0;
+      color: inherit;
+    }
+  }
+}

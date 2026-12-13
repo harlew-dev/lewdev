@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "./styles/lewui/theme.css";
+@import "./styles/lewui/base.css";
+@import "./styles/lewui/prose.css";
+
+@custom-variant dark (&:where(.dark, .dark *));

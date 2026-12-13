@@ -1,0 +1,9 @@
+{
+  "name": "@lewdev-plugins/agent-auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lewdev/plugin-api": "workspace:*"
+  }
+}

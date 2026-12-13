@@ -63,7 +63,9 @@ export type ActionId =
   | "submit"
   | "paste"
   | "back"
-  | "quit";
+  | "quit"
+  /** A plugin's sandbox tab or action: `plugin:<plugin>:view:<id>` or `plugin:<plugin>:action:<id>`. */
+  | `plugin:${string}`;
 
 export type ActionTone = "default" | "error";
 
@@ -80,6 +82,13 @@ export interface PageAction {
   tone: ActionTone;
   enabled: boolean;
   unavailableReason?: string;
+  /** Plugin entries carry what they open or run. */
+  plugin?: {
+    pluginId: string;
+    kind: "view" | "action";
+    id: string;
+    confirm?: { title: string; body: string; confirmLabel?: string };
+  };
 }
 
 export interface ActionPortRow {
@@ -548,6 +557,7 @@ export function buildSandboxPageActions(context: SandboxActionContext): PageActi
 export function buildSandboxPageGroups(
   actions: PageAction[],
   ports: SandboxDetails["exposedPorts"],
+  pluginActions: PageAction[] = [],
 ): ActionGroup[] {
   const collect = (ids: ActionId[]): PageAction[] =>
     ids.flatMap((id) => {
@@ -580,8 +590,38 @@ export function buildSandboxPageGroups(
     { title: "Files", actions: collect(["browse-files"]) },
     { title: "Snapshots", actions: collect(["create-snapshot"]) },
     { title: "Activity", actions: collect(["network-usage", "audit-log"]) },
+    ...(pluginActions.length > 0 ? [{ title: "Development", actions: pluginActions }] : []),
     { actions: collect(["back"]) },
   ];
+}
+
+export interface PluginEntry {
+  pluginId: string;
+  kind: "view" | "action";
+  id: string;
+  title: string;
+  description?: string;
+  destructive?: boolean;
+  confirm?: { title: string; body: string; confirmLabel?: string };
+}
+
+/** Sandbox-page entries for plugin tabs and sandbox actions. */
+export function buildPluginEntries(entries: PluginEntry[]): PageAction[] {
+  return entries.map((entry) => ({
+    id: `plugin:${entry.pluginId}:${entry.kind}:${entry.id}` as const,
+    label: entry.title,
+    hint: entry.title.toLowerCase(),
+    description:
+      entry.description ?? (entry.kind === "view" ? `Open ${entry.title}.` : `Run ${entry.title}.`),
+    tone: entry.destructive ? "error" : "default",
+    enabled: true,
+    plugin: {
+      pluginId: entry.pluginId,
+      kind: entry.kind,
+      id: entry.id,
+      ...(entry.confirm ? { confirm: entry.confirm } : {}),
+    },
+  }));
 }
 
 /** Actions on the SSH settings page. */
