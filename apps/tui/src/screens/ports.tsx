@@ -1,4 +1,4 @@
-import type { SandboxDetails } from "@lewdev/core";
+import { formatForwardAddress, type PortForward, type SandboxDetails } from "@lewdev/core";
 import { useTerminalDimensions } from "@opentui/react";
 
 import { portAddress, portTypeLabel } from "../port-options";
@@ -6,6 +6,8 @@ import { colors } from "../theme";
 
 interface PortsScreenProps {
   details: SandboxDetails | null;
+  /** This sandbox's local forwards; they follow the exposed ports in the selection. */
+  forwards: readonly PortForward[];
   selected: number;
   loading: boolean;
   error: string | null;
@@ -17,13 +19,13 @@ const WIDTHS = {
   visibility: 12,
 } as const;
 
-export function PortsScreen({ details, selected, loading, error }: PortsScreenProps) {
+export function PortsScreen({ details, forwards, selected, loading, error }: PortsScreenProps) {
   const { height } = useTerminalDimensions();
   const ports = details?.exposedPorts ?? [];
   const rows = Math.max(1, height - 17);
   const start = Math.max(0, Math.min(selected - Math.floor(rows / 2), ports.length - rows));
   const visible = ports.slice(start, start + rows);
-  const openSelected = selected >= ports.length;
+  const openSelected = selected >= ports.length + forwards.length;
 
   return (
     <box flexDirection="column" flexGrow={1}>
@@ -37,7 +39,7 @@ export function PortsScreen({ details, selected, loading, error }: PortsScreenPr
         borderStyle="rounded"
         borderColor={colors.border}
         backgroundColor={colors.panel}
-        title={`Ports (${ports.length})`}
+        title={`Ports (${ports.length})${forwards.length > 0 ? ` · ${forwards.length} local` : ""}`}
         titleColor={colors.accent}
         paddingLeft={1}
         paddingRight={1}
@@ -118,6 +120,54 @@ export function PortsScreen({ details, selected, loading, error }: PortsScreenPr
                 );
               })}
             </box>
+
+            {forwards.length > 0 ? (
+              <box flexDirection="column" flexShrink={0} paddingTop={1}>
+                <box flexDirection="row" flexShrink={0} paddingLeft={1}>
+                  <box width={WIDTHS.cursor}>
+                    <text> </text>
+                  </box>
+                  <box width={WIDTHS.port}>
+                    <text fg={colors.muted}>PORT</text>
+                  </box>
+                  <box width={WIDTHS.visibility}>
+                    <text fg={colors.muted}>TYPE</text>
+                  </box>
+                  <box flexGrow={1}>
+                    <text fg={colors.muted}>ON THIS COMPUTER</text>
+                  </box>
+                </box>
+                {forwards.map((forward, index) => {
+                  const isSelected = ports.length + index === selected;
+                  return (
+                    <box
+                      key={forward.id}
+                      flexDirection="row"
+                      flexShrink={0}
+                      paddingLeft={1}
+                      backgroundColor={isSelected ? colors.selection : undefined}
+                    >
+                      <box width={WIDTHS.cursor}>
+                        <text fg={colors.accent}>{isSelected ? "›" : " "}</text>
+                      </box>
+                      <box width={WIDTHS.port}>
+                        <text fg={colors.text}>{forward.remotePort}</text>
+                      </box>
+                      <box width={WIDTHS.visibility}>
+                        <text fg={forward.bind === "lan" ? colors.warning : colors.success}>
+                          {forward.bind === "lan" ? "local (LAN)" : "local"}
+                        </text>
+                      </box>
+                      <box flexGrow={1}>
+                        <text fg={colors.accent} selectable>
+                          {formatForwardAddress(forward)}
+                        </text>
+                      </box>
+                    </box>
+                  );
+                })}
+              </box>
+            ) : null}
 
             <box height={1} flexShrink={0} />
             <box

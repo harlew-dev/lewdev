@@ -640,3 +640,32 @@ export function ActionScroller({
     </scrollbox>
   );
 }
+
+/** Bottom line listing the local port forwards that run in the background. */
+export function ForwardsBar({
+  forwards,
+}: {
+  forwards: ReadonlyArray<{ localPort: number; bind: "localhost" | "lan" }>;
+}) {
+  const { width } = useTerminalDimensions();
+  if (forwards.length === 0) {
+    return null;
+  }
+  const count = `⇄ ${forwards.length} port${forwards.length === 1 ? "" : "s"} forwarded`;
+  const lan = forwards.some((forward) => forward.bind === "lan");
+  let detail = "";
+  for (const forward of forwards) {
+    const next = `${detail ? `${detail}, ` : ""}:${forward.localPort}${forward.bind === "lan" ? " (LAN)" : ""}`;
+    if (count.length + next.length + 4 > width - 4) {
+      detail = `${detail}, …`;
+      break;
+    }
+    detail = next;
+  }
+  return (
+    <box flexDirection="row" flexShrink={0} height={1} gap={1}>
+      <text fg={lan ? colors.warning : colors.accent}>{count}</text>
+      <text fg={colors.muted}>{detail ? `· ${detail}` : ""}</text>
+    </box>
+  );
+}

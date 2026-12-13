@@ -13,6 +13,17 @@ import {
 } from "./direct-ssh.js";
 import { describeError } from "./errors.js";
 import { deletePrivateKey, getKeyPath, privateKeyExists } from "./keys.js";
+import {
+  type ForwardBind,
+  formatForwardAddress,
+  listForwards,
+  type PortForward,
+  parseForwardBind,
+  parseForwardSpec,
+  startForward,
+  stopAllForwards,
+  stopForward,
+} from "./port-forward.js";
 import { resolveRemotePath } from "./remote-path.js";
 import { resolveSandbox } from "./sandbox-resolve.js";
 import { buildSshArgv, ensureKnownHostsFile, getKnownHostsPath, sshHostFromApiUrl } from "./ssh.js";
@@ -21,7 +32,16 @@ import { openInVscode } from "./vscode.js";
 const NOT_CONFIGURED = "lewdev is not configured. Run lewdev and connect to a server first.";
 const SSH_NOT_SET_UP = 'SSH is not set up for this sandbox. Choose "Set up SSH" in the TUI first.';
 
-const SANDBOX_COMMANDS = ["ls", "start", "stop", "delete", "ssh", "code", "exec"] as const;
+const SANDBOX_COMMANDS = [
+  "ls",
+  "start",
+  "stop",
+  "delete",
+  "ssh",
+  "code",
+  "exec",
+  "forward",
+] as const;
 
 export type SandboxCommand = (typeof SANDBOX_COMMANDS)[number];
 
@@ -107,6 +127,8 @@ async function dispatch(args: string[], io: CliOutput): Promise<number> {
       return runCode(rest, io);
     case "exec":
       return runExec(rest, io);
+    case "forward":
+      return runForward(rest, io);
     default:
       io.stderr.write(`Unknown option: ${command ?? ""}\n`);
       io.stderr.write("Run `lewdev --help` for usage.\n");
@@ -294,6 +316,11 @@ async function runDelete(args: string[], io: CliOutput): Promise<number> {
     warnings.push(`its gateway key could not be deleted: ${describeError(error)}`);
   }
   try {
+    await stopAllForwards(target.id);
+  } catch (error) {
+    warnings.push(`its local port forwards could not be stopped: ${describeError(error)}`);
+  }
+  try {
     await cleanupDirectSsh(target.id);
   } catch (error) {
     warnings.push(`its direct SSH data could not be deleted: ${describeError(error)}`);
@@ -454,4 +481,134 @@ async function runExec(args: string[], io: CliOutput): Promise<number> {
       process.off(signal, forward);
     }
   }
+}
+
+const FORWARD_USAGE = `Usage: lewdev forward <sandbox> <sandbox-port>[:<local-port>] [--bind localhost|lan]
+       lewdev forward ls [--json]
+       lewdev forward stop <local-port> | --all`;
+
+const LAN_WARNING =
+  "Warning: devices on your local network can connect to this port. Use --bind localhost to keep it on this computer.";
+
+async function runForward(args: string[], io: CliOutput): Promise<number> {
+  const [first, ...rest] = args;
+  if (first === undefined || first === "--help") {
+    io.stderr.write(`${FORWARD_USAGE}\n`);
+    return first === undefined ? 1 : 0;
+  }
+  if (first === "ls") {
+    return runForwardList(rest, io);
+  }
+  if (first === "stop") {
+    return runForwardStop(rest, io);
+  }
+  return runForwardStart(args, io);
+}
+
+export function formatForwardTable(forwards: readonly PortForward[]): string {
+  const rows = [
+    ["LOCAL", "SANDBOX", "PORT"],
+    ...forwards.map((forward) => [
+      formatForwardAddress(forward),
+      forward.sandboxLabel,
+      String(forward.remotePort),
+    ]),
+  ];
+  const widths = [0, 1].map((column) => Math.max(...rows.map((row) => (row[column] ?? "").length)));
+  return rows
+    .map((row) =>
+      row.map((cell, column) => (column < 2 ? cell.padEnd(widths[column] ?? 0) : cell)).join("  "),
+    )
+    .join("\n");
+}
+
+async function runForwardList(args: string[], io: CliOutput): Promise<number> {
+  const json = args.includes("--json");
+  if (args.some((arg) => arg !== "--json")) {
+    throw new Error(FORWARD_USAGE);
+  }
+  const forwards = await listForwards();
+  if (json) {
+    io.stdout.write(`${JSON.stringify(forwards, null, 2)}\n`);
+    return 0;
+  }
+  if (forwards.length === 0) {
+    io.stderr.write("No ports are forwarded.\n");
+    return 0;
+  }
+  io.stdout.write(`${formatForwardTable(forwards)}\n`);
+  return 0;
+}
+
+async function runForwardStart(args: string[], io: CliOutput): Promise<number> {
+  let bind: ForwardBind = "localhost";
+  const positional: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? "";
+    if (arg === "--bind") {
+      const value = args[index + 1];
+      if (value === undefined) {
+        throw new Error("--bind needs localhost or lan.");
+      }
+      bind = parseForwardBind(value);
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--bind=")) {
+      bind = parseForwardBind(arg.slice("--bind=".length));
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      throw new Error(`Unknown option: ${arg}\n${FORWARD_USAGE}`);
+    }
+    positional.push(arg);
+  }
+  const [query, spec] = positional;
+  if (positional.length !== 2 || query === undefined || spec === undefined) {
+    throw new Error(FORWARD_USAGE);
+  }
+  const { remotePort, localPort } = parseForwardSpec(spec);
+
+  const context = await requireApi(io);
+  if (!context) {
+    return 1;
+  }
+  const target = await resolveTarget(context.api, query);
+  if (bind === "lan") {
+    io.stderr.write(`${LAN_WARNING}\n`);
+  }
+  const forward = await startForward({
+    sandboxId: target.id,
+    sandboxLabel: target.label,
+    remotePort,
+    bind,
+    ...(localPort === undefined ? {} : { localPort }),
+  });
+  io.stdout.write(
+    `Forwarding ${target.label} port ${remotePort} to ${formatForwardAddress(forward)}.\n`,
+  );
+  io.stderr.write(
+    `It keeps running in the background. Stop it with \`lewdev forward stop ${forward.localPort}\`.\n`,
+  );
+  return 0;
+}
+
+async function runForwardStop(args: string[], io: CliOutput): Promise<number> {
+  if (args.length === 1 && args[0] === "--all") {
+    const stopped = await stopAllForwards();
+    io.stdout.write(`Stopped ${stopped.length} forward${stopped.length === 1 ? "" : "s"}.\n`);
+    return 0;
+  }
+  const value = args[0];
+  if (args.length !== 1 || value === undefined || !/^\d+$/.test(value)) {
+    throw new Error(FORWARD_USAGE);
+  }
+  const localPort = Number(value);
+  const stopped = await stopForward({ localPort });
+  if (!stopped) {
+    io.stderr.write(`No forward is using local port ${localPort}.\n`);
+    return 1;
+  }
+  io.stdout.write(`Stopped forwarding ${formatForwardAddress(stopped)}.\n`);
+  return 0;
 }
