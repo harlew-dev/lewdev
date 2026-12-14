@@ -12,10 +12,13 @@ import { CHUNK_CAP, ConversationStore } from "../src/store.js";
 import { transcriptEntries, unifiedDiff } from "../src/transcript.js";
 
 let dir = "";
+/** Engines setup() made; each holds the database open, so they close before rm. */
+const opened: Engine[] = [];
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "lewdev-agents-"));
 });
 afterEach(async () => {
+  for (const engine of opened.splice(0)) engine.dispose();
   await plugin.deactivate?.();
   await rm(dir, { recursive: true, force: true });
 });
@@ -63,7 +66,9 @@ function setup() {
         };
     }
   });
-  return { test, sandbox, engine: new Engine(test.ctx) };
+  const engine = new Engine(test.ctx);
+  opened.push(engine);
+  return { test, sandbox, engine };
 }
 
 test("the store merges streamed text and tool calls into chunks, caps tool output and searches", () => {
@@ -106,7 +111,10 @@ test("the store merges streamed text and tool calls into chunks, caps tool outpu
 
 test("the database is private to the user", async () => {
   new ConversationStore(dir).close();
-  expect((await stat(join(dir, "conversations.db"))).mode & 0o777).toBe(0o600);
+  // Windows has no POSIX modes to check.
+  if (process.platform !== "win32") {
+    expect((await stat(join(dir, "conversations.db"))).mode & 0o777).toBe(0o600);
+  }
 });
 
 test("diffs are unified and transcripts show tools, plans and approvals", () => {

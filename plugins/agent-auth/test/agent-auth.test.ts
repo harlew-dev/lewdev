@@ -130,7 +130,10 @@ test("sync writes files, merges JSON, respects if_missing and records refresh ti
 
   const records = await syncRecords(t.ctx);
   expect(records.sbx_1?.agents.codex?.refreshBy).toBe("2026-12-13T10:00:00.000Z");
-  expect((await stat(join(dir, "synced.json"))).mode & 0o777).toBe(0o600);
+  // Windows has no POSIX modes to check.
+  if (process.platform !== "win32") {
+    expect((await stat(join(dir, "synced.json"))).mode & 0o777).toBe(0o600);
+  }
   expect(dueForRefresh(records, Date.parse("2026-12-13T09:50:00.000Z"), 15 * 60_000)).toEqual([
     { sandboxId: "sbx_1", agent: "codex" },
   ]);

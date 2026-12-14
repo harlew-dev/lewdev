@@ -53,7 +53,10 @@ test("keys, numbering, filters, projects and the database's mode", async () => {
   expect(store.task(a.id)?.key).toMatch(/^TASK-\d+$/);
   expect(store.projects()).toEqual([]);
   store.close();
-  expect((await stat(join(dir, "tasks.db"))).mode & 0o777).toBe(0o600);
+  // Windows has no POSIX modes to check.
+  if (process.platform !== "win32") {
+    expect((await stat(join(dir, "tasks.db"))).mode & 0o777).toBe(0o600);
+  }
 });
 
 test("changes are operations: idempotent by id, last writer wins per field, with a timeline", () => {

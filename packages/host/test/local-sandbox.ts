@@ -9,8 +9,20 @@ import { dirname, join, resolve } from "node:path";
 
 import type { CompanionPaths } from "../src/index.js";
 
-export const goAvailable =
-  Bun.spawnSync(["go", "version"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
+/**
+ * Whether lewdev-sandbox can be built and run here. It's a Linux program (it
+ * uses flock and Unix sockets) that these tests run on this machine, so they
+ * need Go and a Unix host; on Windows, and without Go, they skip.
+ */
+export const goAvailable = ((): boolean => {
+  if (process.platform === "win32") return false;
+  try {
+    return Bun.spawnSync(["go", "version"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
+  } catch {
+    // Bun throws, rather than failing the spawn, when go isn't on PATH.
+    return false;
+  }
+})();
 const arch = process.arch === "arm64" ? "arm64" : "amd64";
 const SANDBOX_SOURCE = resolve(import.meta.dir, "../../../sandbox");
 

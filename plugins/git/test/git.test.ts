@@ -16,7 +16,12 @@ import {
 } from "../src/git.js";
 import plugin from "../src/index.js";
 
+/**
+ * These tests stand in for a (Linux) sandbox by running git through bash here,
+ * so they need git and a Unix host.
+ */
 const gitAvailable =
+  process.platform !== "win32" &&
   Bun.spawnSync(["git", "--version"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
 
 let root = "";
@@ -35,6 +40,11 @@ function local() {
     HOME: root,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: join(root, "gitconfig"),
+    // Without this git invents an author from the hostname on some systems
+    // (macOS), and the test needs it to have none until the plugin sets one.
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "user.useConfigOnly",
+    GIT_CONFIG_VALUE_0: "true",
   };
   t.sandboxState("sbx_1").execAnswers.push((command) => {
     const result = Bun.spawnSync(["bash", "-c", command], { env, stdout: "pipe", stderr: "pipe" });

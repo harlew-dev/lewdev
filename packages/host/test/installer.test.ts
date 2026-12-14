@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 
 import {
@@ -140,7 +140,7 @@ test("parseSpec understands names, repos and paths", () => {
     id: null,
   });
   expect(parseSpec("me/x#thing")).toEqual({ kind: "github", repo: "me/x", id: "thing" });
-  expect(parseSpec("./p", "/work")).toEqual({ kind: "link", path: "/work/p" });
+  expect(parseSpec("./p", "/work")).toEqual({ kind: "link", path: resolve("/work", "p") });
   expect(parseSpec("/a/b.tgz")).toEqual({ kind: "file", path: "/a/b.tgz" });
   expect(() => parseSpec("Not A Plugin!")).toThrow();
 });
@@ -156,9 +156,12 @@ test("official installs verify the index and checksums, pull in requirements, an
   const lock = await readLock(join(config.configDir, "plugins.lock.json"));
   expect(lock.plugins.agents?.source).toBe("official");
   expect(lock.plugins["agent-auth"]?.updates).toBe("auto");
-  expect((await stat(join(config.configDir, "plugins", "agents", "1.0.0"))).mode & 0o777).toBe(
-    0o700,
-  );
+  // Windows has no POSIX modes; lewdev scopes its config directory with ACLs there.
+  if (process.platform !== "win32") {
+    expect((await stat(join(config.configDir, "plugins", "agents", "1.0.0"))).mode & 0o777).toBe(
+      0o700,
+    );
+  }
 
   const host = new PluginHost({ version: "0.4.0", api: null, profile: null, env: config.env });
   const infos = await host.load();

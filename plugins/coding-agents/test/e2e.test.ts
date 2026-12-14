@@ -24,12 +24,18 @@ import {
 } from "../../../packages/host/test/local-sandbox.js";
 import { AGENTS } from "../src/specs.js";
 
-const nodeMajor = Number(
-  Bun.spawnSync(["node", "--version"], { stdout: "pipe", stderr: "ignore" })
-    .stdout?.toString()
-    .slice(1)
-    .split(".")[0] ?? 0,
-);
+/** Node's major version, or 0 when node isn't installed (Bun throws then). */
+const nodeMajor = ((): number => {
+  try {
+    const version = Bun.spawnSync(["node", "--version"], {
+      stdout: "pipe",
+      stderr: "ignore",
+    }).stdout?.toString();
+    return Number(version?.slice(1).split(".")[0] ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+})();
 const runnable = goAvailable && nodeMajor >= 22;
 
 let local: LocalSandbox;

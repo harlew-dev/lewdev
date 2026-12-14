@@ -26,6 +26,14 @@ jobs:
         with:
           bun-version: 1.4.5
 
+      # The companion and coding-agents end-to-end tests build lewdev-sandbox
+      # and run it here. It's a Linux program, so Windows skips them.
+      - uses: actions/setup-go@v5
+        if: runner.os != 'Windows'
+        with:
+          go-version-file: sandbox/go.mod
+          cache: false
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -73,3 +81,27 @@ jobs:
             child.terminal?.close();
             if (!started) throw new Error("Connect screen did not render: " + Bun.stripANSI(output));
           ' "./$(basename "$binary")"
+
+  sandbox:
+    # lewdev-sandbox, the Go companion installed in sandboxes: vet, test, and
+    # build it for linux amd64/arm64 as a release does.
+    name: lewdev-sandbox
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: sandbox/go.mod
+          cache: false
+
+      - name: Vet and test
+        working-directory: sandbox
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Build for linux/amd64 and linux/arm64
+        run: |
+          sandbox/build.sh ci
+          test "$(dist/sandbox/lewdev-sandbox-linux-amd64 version)" = ci
