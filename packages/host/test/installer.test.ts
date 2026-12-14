@@ -141,7 +141,7 @@ test("parseSpec understands names, repos and paths", () => {
   });
   expect(parseSpec("me/x#thing")).toEqual({ kind: "github", repo: "me/x", id: "thing" });
   expect(parseSpec("./p", "/work")).toEqual({ kind: "link", path: resolve("/work", "p") });
-  expect(parseSpec("/a/b.tgz")).toEqual({ kind: "file", path: "/a/b.tgz" });
+  expect(parseSpec("/a/b.tgz")).toEqual({ kind: "file", path: resolve("/a/b.tgz") });
   expect(() => parseSpec("Not A Plugin!")).toThrow();
 });
 

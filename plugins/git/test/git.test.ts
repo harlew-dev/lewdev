@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,7 +26,8 @@ const gitAvailable =
 
 let root = "";
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "lewdev-git-"));
+  // Real path: on macOS the temp dir is under /var, a link to /private/var, and git reports the latter.
+  root = await realpath(await mkdtemp(join(tmpdir(), "lewdev-git-")));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
