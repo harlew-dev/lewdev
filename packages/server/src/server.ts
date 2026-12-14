@@ -18,8 +18,13 @@ export interface WebAssets {
   css: string;
 }
 
-export interface ServeOptions extends RpcContext {
+export interface ServeOptions extends Omit<RpcContext, "switchProfile"> {
   assets: WebAssets;
+  /**
+   * Builds the context for another saved profile. The server then closes
+   * every connection and disposes the old plugin host.
+   */
+  switchProfile?: (name: string) => Promise<Pick<RpcContext, "host" | "api" | "profile">>;
   port?: number;
   hostname?: string;
   /** Fixed login token, for tests. */
@@ -27,6 +32,8 @@ export interface ServeOptions extends RpcContext {
 }
 
 export interface RunningServer {
+  /** The plugin host in use; another one after a profile switch. */
+  readonly host: RpcContext["host"];
   url: string;
   loginUrl: string;
   port: number;
@@ -87,6 +94,34 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     );
   }
   const connections = new Set<Connection>();
+  const sockets = new Set<ServerWebSocket<{ connection: Connection | null }>>();
+  let switching: Promise<void> | null = null;
+  const switchProfile = options.switchProfile;
+  let ctx: RpcContext = {
+    host: options.host,
+    api: options.api,
+    version: options.version,
+    profile: options.profile,
+  };
+  if (switchProfile) {
+    ctx.switchProfile = (name) => {
+      switching ??= (async () => {
+        const previous = ctx;
+        const next = await switchProfile(name);
+        ctx = { ...previous, ...next };
+        // Let the caller's reply go out, then drop every connection to the old
+        // host; browsers reconnect and say hello to the new one.
+        setTimeout(() => {
+          for (const ws of sockets) ws.close(1012, "Profile switched");
+          // After the sockets' close handlers have let go of it.
+          setTimeout(() => void previous.host.dispose(), 500);
+        }, 100);
+      })().finally(() => {
+        switching = null;
+      });
+      return switching;
+    };
+  }
   let sessions: Sessions | null = null;
   let hosts = new Set<string>();
   let headers: Record<string, string> = {};
@@ -157,7 +192,8 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
       idleTimeout: 120,
       sendPings: true,
       open(ws: ServerWebSocket<{ connection: Connection | null }>) {
-        const connection = new Connection(options, (message) => {
+        sockets.add(ws);
+        const connection = new Connection(ctx, (message) => {
           if (ws.readyState === 1) ws.send(JSON.stringify(message));
         });
         ws.data.connection = connection;
@@ -168,6 +204,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
         void ws.data.connection?.handle(text);
       },
       close(ws) {
+        sockets.delete(ws);
         const connection = ws.data.connection;
         if (connection) {
           connection.close();
@@ -183,6 +220,9 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
   headers = securityHeaders(port);
   const base = `http://127.0.0.1:${port}`;
   return {
+    get host() {
+      return ctx.host;
+    },
     url: base,
     loginUrl: `${base}/?token=${sessions.token}`,
     port,

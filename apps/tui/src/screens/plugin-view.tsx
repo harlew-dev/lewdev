@@ -55,6 +55,8 @@ export interface PluginViewScreenProps {
   onHome(): void;
   /** Show this sandbox's page in place of every open page. */
   onOpenSandbox(sandboxId: string): void;
+  /** Switch to this saved profile (built-in pages only). */
+  onSwitchProfile(name: string): void;
   onToast(kind: "success" | "error" | "info", message: string): void;
   onQuit(): void;
   onHints(hints: ActionHint[]): void;
@@ -763,7 +765,8 @@ export function PluginViewScreen(props: PluginViewScreenProps) {
     if (outcome.error) p.onToast("error", outcome.error);
     if (outcome.toast) p.onToast(toastKind(outcome.toast.tone), outcome.toast.message);
     if (outcome.terminal) p.onTerminal(outcome.terminal);
-    if (outcome.openSandbox) p.onOpenSandbox(outcome.openSandbox);
+    if (outcome.switchProfile) p.onSwitchProfile(outcome.switchProfile);
+    else if (outcome.openSandbox) p.onOpenSandbox(outcome.openSandbox);
     else if (outcome.home) p.onHome();
     else if (outcome.navigate) p.onNavigate(outcome.navigate);
     else if (outcome.back) p.onBack();

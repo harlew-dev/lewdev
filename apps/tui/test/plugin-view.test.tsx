@@ -99,6 +99,7 @@ async function mount(
         onTerminal={() => {}}
         onHome={() => {}}
         onOpenSandbox={() => {}}
+        onSwitchProfile={() => {}}
         onToast={(_kind, message) => events.toasts.push(message)}
         onQuit={() => {}}
         onHints={() => {}}

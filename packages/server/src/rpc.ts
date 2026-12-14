@@ -6,12 +6,19 @@
 import {
   describeError,
   findReattachSession,
+  listProfiles,
   LEWDEV_SESSION_NAME,
   type LewdevApi,
   nextShellSessionName,
   type TerminalSessionAttachHandle,
 } from "@lewdev/core";
-import { type ActionOutcome, type PluginHost, runPluginAction, ViewSession } from "@lewdev/host";
+import {
+  type ActionOutcome,
+  type PluginHost,
+  profileOverride,
+  runPluginAction,
+  ViewSession,
+} from "@lewdev/host";
 import type { Json, JsonObject, ViewParams } from "@lewdev/plugin-api";
 
 export type ServerApi = Pick<
@@ -31,6 +38,11 @@ export interface RpcContext {
   api: ServerApi | null;
   version: string;
   profile: { name: string; apiUrl: string } | null;
+  /**
+   * Switches to another saved profile. The server rebuilds its context and
+   * closes every connection; browsers reconnect to the new one.
+   */
+  switchProfile?: (name: string) => Promise<void>;
 }
 
 export class RpcError extends Error {
@@ -129,6 +141,13 @@ export class Connection {
     switch (method) {
       case "hello":
         return this.#hello();
+      case "profile.switch": {
+        if (!this.#ctx.switchProfile) throw new RpcError("Switching profiles isn't available.");
+        const override = profileOverride(host.env);
+        if (override) throw new RpcError(override);
+        await this.#ctx.switchProfile(str(params, "name"));
+        return { ok: true };
+      }
       case "sandboxes.list":
         return (await this.#requireApi().listSandboxes()) as unknown as Json;
       case "sandbox.get":
@@ -196,8 +215,14 @@ export class Connection {
     }
   }
 
-  #hello(): Json {
+  async #hello(): Promise<Json> {
     const { host } = this.#ctx;
+    let profiles: { name: string; apiUrl: string }[] = [];
+    try {
+      profiles = (await listProfiles(host.env)).map(({ name, apiUrl }) => ({ name, apiUrl }));
+    } catch {
+      // An unreadable config lists none; the current profile still shows.
+    }
     const tab = (entry: { pluginId: string; viewId: string }) => ({
       pluginId: entry.pluginId,
       viewId: entry.viewId,
@@ -206,6 +231,10 @@ export class Connection {
     return {
       version: this.#ctx.version,
       profile: this.#ctx.profile,
+      profiles,
+      profilesLocked: this.#ctx.switchProfile
+        ? profileOverride(host.env)
+        : "Switching profiles isn't available.",
       connected: this.#ctx.api !== null,
       homeTabs: host.homeTabs().map(tab),
       sandboxTabs: host.sandboxTabs().map(tab),

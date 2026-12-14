@@ -216,6 +216,8 @@ export interface ActionResult {
   home?: boolean;
   /** Open this sandbox's page in place of every open page. */
   openSandbox?: string;
+  /** Switch lewdev to this saved profile (built-in pages only); the UI reloads around it. */
+  switchProfile?: string;
 }
 
 export type ActionHandler<S> = (

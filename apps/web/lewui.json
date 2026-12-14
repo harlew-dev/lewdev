@@ -104,7 +104,9 @@
     "refresh",
     "arrow-left",
     "external-link",
-    "puzzle"
+    "puzzle",
+    "settings",
+    "swap"
   ],
   "packages": {
     "@base-ui/react": "^1.9.0",
@@ -304,11 +306,11 @@
     },
     "src/components/ui/lewui/icon-data.ts": {
       "id": "helpers:icon-data.ts",
-      "sha256": "75bc2c2e9d9baa9df25638c47eb4209a0902c3a032440741d197fe3a0cf5bef0"
+      "sha256": "3c785023850cb2574a57226ce69fb85ef11121863e9267fcbb2830cb649c72c6"
     },
     "src/components/ui/lewui/icon-names.ts": {
       "id": "helpers:icon-names.ts",
-      "sha256": "a5cb09db03b9eee3f9a2cba77cba1e25e9fbeae4e709a13472423689258ca4ca"
+      "sha256": "de95339ea96525304b05c752f308c9f3789bd0ce4040aa68e4ed7a1515536467"
     },
     "src/components/ui/lewui/layout-parts.tsx": {
       "id": "helpers:layout-parts.tsx",

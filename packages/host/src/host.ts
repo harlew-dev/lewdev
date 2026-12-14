@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { appendFile, mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { describeError } from "@lewdev/core";
+import { describeError, LewdevApi } from "@lewdev/core";
 import type {
   ActionContribution,
   AgentTool,
@@ -27,7 +27,7 @@ import type {
 import { PLUGIN_HOOKS } from "@lewdev/plugin-api";
 
 import type { HostApi } from "./api.js";
-import type { CoreApi } from "./core-views/api.js";
+import type { CoreApi, ServerProbe } from "./core-views/api.js";
 import { BUILTIN_ID, BUILTIN_MANIFEST, builtinPlugin, type PluginAdmin } from "./builtin.js";
 import { EventBus, type HostUi, type Toast, UiHub } from "./events.js";
 import { type HostPaths, hostPaths, readJsonFile, safeSegment, writePrivateJson } from "./files.js";
@@ -99,6 +99,8 @@ export interface HostOptions {
   hookTimeoutMs?: number;
   /** Install, update and remove, for the built-in Plugins pages. */
   admin?: PluginAdmin;
+  /** Checks a new profile's server and token; defaults to listing its sandboxes. */
+  probeServer?: ServerProbe;
 }
 
 class PluginError extends Error {
@@ -144,6 +146,7 @@ export class PluginHost {
   /** The environment config paths come from; tests pass a temporary one. */
   readonly env: Env;
   readonly profile: { name: string; apiUrl: string } | null;
+  readonly probeServer: ServerProbe;
 
   #api: HostApi | null;
   #core: CoreApi | null;
@@ -161,6 +164,11 @@ export class PluginHost {
     this.env = options.env ?? process.env;
     this.version = options.version;
     this.profile = options.profile;
+    this.probeServer =
+      options.probeServer ??
+      (async (config) => {
+        await LewdevApi.fromConfig(config).listSandboxes();
+      });
     this.#api = options.api;
     this.#core = options.core ?? null;
     this.#companions = options.companions ?? null;

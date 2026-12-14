@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   type CreateSandboxInput,
   getKeyPath,
+  listProfiles,
+  loadConfig,
   type RegisterSnapshotInput,
   type RuntimeAvailabilityReport,
   type SnapshotInfo,
+  saveConfig,
 } from "@lewdev/core";
 import { type FormField, fieldVisible, type FormView, visibleFields } from "@lewdev/plugin-api";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -20,6 +23,7 @@ import {
   SIZE_PRESETS,
 } from "../src/core-views/create-form.js";
 import { newSandboxFields, newSandboxInput } from "../src/core-views/new-sandbox.js";
+import { newProfileInput, profileOverride } from "../src/core-views/profiles.js";
 import {
   createSnapshotNeedsConfirmation,
   newSnapshotSizeInput,
@@ -448,5 +452,107 @@ describe("built-in views", () => {
     expect(session.snapshot.tree?.type).toBe("message");
     session.close();
     await offline.dispose();
+  });
+});
+
+describe("profiles", () => {
+  let config: TempConfig;
+  let probed: { apiUrl: string; apiToken: string }[];
+  let refuse: boolean;
+
+  async function hostFor(profile: string | null): Promise<PluginHost> {
+    const loaded = await loadConfig(config.env, profile ? { profile } : {});
+    const host = new PluginHost({
+      version: "0.4.0",
+      api: null,
+      core: {
+        whoami: async () => ({ role: "admin", principalName: "ci-token" }),
+      } as unknown as CoreApi,
+      profile:
+        loaded.config && loaded.profile
+          ? { name: loaded.profile, apiUrl: loaded.config.apiUrl }
+          : null,
+      env: config.env,
+      probeServer: async (server) => {
+        probed.push(server);
+        if (refuse) throw new Error("401 Unauthorized");
+      },
+    });
+    await host.load();
+    return host;
+  }
+
+  beforeEach(async () => {
+    config = await tempConfig();
+    probed = [];
+    refuse = false;
+    await saveConfig({ apiUrl: "https://eu.example.com", apiToken: "tok-eu" }, config.env, {
+      profile: "eu",
+    });
+  });
+
+  afterEach(async () => {
+    await config.cleanup();
+  });
+
+  test("a new profile's name comes from its server, and duplicates are refused", () => {
+    expect(
+      newProfileInput({ name: "", apiUrl: "us-east.example.com", apiToken: "t" }, ["eu"]),
+    ).toEqual({ name: "us-east", apiUrl: "http://us-east.example.com", apiToken: "t" });
+    expect(() =>
+      newProfileInput({ name: "EU", apiUrl: "https://x.example.com", apiToken: "t" }, ["eu"]),
+    ).toThrow("already exists");
+    expect(() => newProfileInput({ name: "", apiUrl: "", apiToken: "t" }, [])).toThrow(
+      "API URL is required.",
+    );
+  });
+
+  test("environment overrides lock profiles", () => {
+    expect(profileOverride({})).toBeNull();
+    expect(profileOverride({ SB_API_TOKEN: "x" })).toContain("SB_API_TOKEN is set");
+  });
+
+  test("New profile checks the token, saves it without activating, and asks to switch", async () => {
+    const host = await hostFor(null);
+    const session = new ViewSession(host, { pluginId: "lewdev", viewId: "new-profile" }, {});
+    await until(session, (snap) => snap.tree?.type === "form");
+    const values = { apiUrl: "https://us.example.com", apiToken: "tok-us", name: "" };
+
+    refuse = true;
+    let outcome = await session.action("create", {}, { values });
+    expect(outcome.switchProfile).toBeUndefined();
+    await until(session, (snap) => (snap.tree as FormView).error?.includes("401") === true);
+    expect((await listProfiles(config.env)).map((p) => p.name)).toEqual(["eu"]);
+
+    refuse = false;
+    outcome = await session.action("create", {}, { values });
+    expect(outcome.switchProfile).toBe("us");
+    expect(probed.at(-1)).toEqual({ apiUrl: "https://us.example.com", apiToken: "tok-us" });
+    const profiles = await listProfiles(config.env);
+    expect(profiles.map((p) => [p.name, p.active])).toEqual([
+      ["eu", true],
+      ["us", false],
+    ]);
+    // The token never reaches the view tree.
+    expect(JSON.stringify(session.snapshot)).not.toContain("tok-us");
+    session.close();
+    await host.dispose();
+  });
+
+  test("Profile settings shows the account and deletes to the next profile", async () => {
+    await saveConfig({ apiUrl: "https://us.example.com", apiToken: "tok-us" }, config.env, {
+      profile: "us",
+    });
+    const host = await hostFor("us");
+    const session = new ViewSession(host, { pluginId: "lewdev", viewId: "profile" }, {});
+    await until(session, (snap) => snap.tree?.type === "detail");
+    const text = JSON.stringify(session.snapshot.tree);
+    expect(text).toContain("ci-token");
+    expect(text).not.toContain("tok-us");
+    const outcome = await session.action("delete", {});
+    expect(outcome.switchProfile).toBe("eu");
+    expect((await listProfiles(config.env)).map((p) => p.name)).toEqual(["eu"]);
+    session.close();
+    await host.dispose();
   });
 });

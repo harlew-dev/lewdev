@@ -291,6 +291,32 @@ export async function deleteProfile(name: string, env: Env = process.env): Promi
   await writeConfigFile({ activeProfile, profiles }, env);
 }
 
+/**
+ * A safe default profile name from an API URL: the first hostname label,
+ * normalised to the profile-name rules. Empty when no useful name remains.
+ */
+export function profileNameFromUrl(apiUrl: string): string {
+  let host: string;
+  try {
+    host = new URL(normalizeApiUrl(apiUrl)).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+  const first = host.split(".")[0] ?? "";
+  const candidates = [first, host];
+  for (const candidate of candidates) {
+    const cleaned = candidate
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^[^a-z0-9]+/, "")
+      .replace(/-+$/, "")
+      .slice(0, 32);
+    if (/^[a-z0-9][a-z0-9_-]{0,31}$/.test(cleaned)) {
+      return cleaned;
+    }
+  }
+  return "";
+}
+
 /** Accepts `host:port` and adds `http://`; rejects non-HTTP schemes. */
 export function normalizeApiUrl(input: string): string {
   const trimmed = input.trim();

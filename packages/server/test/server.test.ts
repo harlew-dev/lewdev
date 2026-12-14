@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { LewdevApi } from "@lewdev/core";
+import { type LewdevApi, saveConfig } from "@lewdev/core";
 import { PluginHost } from "@lewdev/host";
 
 import { type RunningServer, serve } from "../src/index.js";
@@ -252,4 +252,70 @@ test("serve refuses non-loopback addresses", async () => {
       port: 0,
     }),
   ).rejects.toThrow("only listens on this machine");
+});
+
+test("hello lists profiles, and profile.switch serves the new one after a reconnect", async () => {
+  await server.stop();
+  await saveConfig(
+    { apiUrl: "https://a.test", apiToken: "tok-a" },
+    { XDG_CONFIG_HOME: root },
+    {
+      profile: "a",
+    },
+  );
+  await saveConfig(
+    { apiUrl: "https://b.test", apiToken: "tok-b" },
+    { XDG_CONFIG_HOME: root },
+    {
+      profile: "b",
+      activate: false,
+    },
+  );
+  const switched: string[] = [];
+  let next: PluginHost | null = null;
+  server = await serve({
+    host,
+    api: fakeApi,
+    version: "dev",
+    profile: { name: "a", apiUrl: "https://a.test" },
+    assets: { js: "", css: "" },
+    port: 0,
+    token: "test-token",
+    switchProfile: async (name) => {
+      switched.push(name);
+      next = new PluginHost({
+        version: "dev",
+        api: null,
+        profile: { name, apiUrl: "https://b.test" },
+        env: { XDG_CONFIG_HOME: root },
+      });
+      await next.load();
+      return { host: next, api: fakeApi, profile: { name, apiUrl: "https://b.test" } };
+    },
+  });
+  const cookie = await login();
+  const first = connect(cookie);
+  await first.opened;
+  const hello = (await first.call("hello")).result;
+  expect(hello.profiles).toEqual([
+    { name: "a", apiUrl: "https://a.test" },
+    { name: "b", apiUrl: "https://b.test" },
+  ]);
+  expect(hello.profilesLocked).toBeNull();
+  expect(JSON.stringify(hello)).not.toContain("tok-");
+
+  const closed = new Promise<number>((resolve) => {
+    first.ws.onclose = (event) => resolve(event.code);
+  });
+  expect((await first.call("profile.switch", { name: "b" })).result).toEqual({ ok: true });
+  expect(await closed).toBe(1012);
+  expect(switched).toEqual(["b"]);
+
+  const second = connect(cookie);
+  await second.opened;
+  expect((await second.call("hello")).result.profile.name).toBe("b");
+  expect(server.host).toBe(next as unknown as PluginHost);
+  second.ws.close();
+  // The server disposes the old host itself; afterEach disposes the new one.
+  host = server.host;
 });

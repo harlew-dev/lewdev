@@ -5,9 +5,10 @@ import {
   type ApiTokenRole,
   type ConfigSource,
   type CreateApiTokenInput,
-  normalizeApiUrl,
   type ProfileSummary,
 } from "@lewdev/core";
+
+export { profileNameFromUrl } from "@lewdev/core";
 
 export type TokenExpiryPreset = "30d" | "90d" | "365d" | "custom";
 
@@ -137,32 +138,6 @@ export function shortDate(iso: string): string {
     return iso;
   }
   return date.toISOString().slice(0, 10);
-}
-
-/**
- * A safe default profile name from an API URL: the first hostname label,
- * normalised to the profile-name rules. Empty when no useful name remains.
- */
-export function profileNameFromUrl(apiUrl: string): string {
-  let host: string;
-  try {
-    host = new URL(normalizeApiUrl(apiUrl)).hostname.toLowerCase();
-  } catch {
-    return "";
-  }
-  const first = host.split(".")[0] ?? "";
-  const candidates = [first, host];
-  for (const candidate of candidates) {
-    const cleaned = candidate
-      .replace(/[^a-z0-9_-]+/g, "-")
-      .replace(/^[^a-z0-9]+/, "")
-      .replace(/-+$/, "")
-      .slice(0, 32);
-    if (/^[a-z0-9][a-z0-9_-]{0,31}$/.test(cleaned)) {
-      return cleaned;
-    }
-  }
-  return "";
 }
 
 /**

@@ -15,4 +15,11 @@ export type CoreApi = Pick<
   | "createSnapshot"
   | "registerSnapshot"
   | "deleteSnapshot"
+  | "whoami"
 >;
+
+/**
+ * Checks that a server and token work before a profile is saved: an
+ * authenticated call, so a bad token fails here. Tests pass a fake.
+ */
+export type ServerProbe = (config: { apiUrl: string; apiToken: string }) => Promise<void>;

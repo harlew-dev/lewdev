@@ -35,6 +35,7 @@ export interface ActionOutcome {
   back?: boolean;
   home?: boolean;
   openSandbox?: string;
+  switchProfile?: string;
   error?: string;
 }
 
@@ -232,6 +233,7 @@ export class ViewSession {
     if (result.back) outcome.back = true;
     if (result.home) outcome.home = true;
     if (result.openSandbox) outcome.openSandbox = result.openSandbox;
+    if (result.switchProfile) outcome.switchProfile = result.switchProfile;
     if (result.navigate) {
       const [pluginId, viewId] = result.navigate.view.includes(":")
         ? (result.navigate.view.split(":", 2) as [string, string])
@@ -284,6 +286,7 @@ export async function runPluginAction(
     if (result?.terminal) outcome.terminal = result.terminal;
     if (result?.home) outcome.home = true;
     if (result?.openSandbox) outcome.openSandbox = result.openSandbox;
+    if (result?.switchProfile) outcome.switchProfile = result.switchProfile;
     if (result?.navigate) {
       const [targetPlugin, viewId] = result.navigate.view.includes(":")
         ? (result.navigate.view.split(":", 2) as [string, string])

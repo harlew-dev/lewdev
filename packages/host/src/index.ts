@@ -60,4 +60,11 @@ export {
   createSnapshotNeedsConfirmation,
   newSnapshotSizeInput,
 } from "./core-views/snapshot-form.js";
-export { type CoreApi, SANDBOXES_CHANGED, SNAPSHOTS_CHANGED } from "./core-views/index.js";
+export {
+  type CoreApi,
+  newProfileInput,
+  profileOverride,
+  SANDBOXES_CHANGED,
+  type ServerProbe,
+  SNAPSHOTS_CHANGED,
+} from "./core-views/index.js";

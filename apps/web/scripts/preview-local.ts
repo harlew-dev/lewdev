@@ -14,7 +14,7 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import type { LewdevApi, SnapshotInfo } from "@lewdev/core";
+import { type LewdevApi, loadConfig, type SnapshotInfo, saveConfig } from "@lewdev/core";
 import { CompanionManager, localCompanionSource, PluginHost } from "@lewdev/host";
 import type { AgentsService, JsonObject, TasksService } from "@lewdev/plugin-api";
 import { serve } from "@lewdev/server";
@@ -120,6 +120,7 @@ const api = {
   ...local.api,
   listSandboxes: async () => sandboxes,
   getSandbox: async (id: string) => sandboxes.find((entry) => entry.id === id) ?? sandboxes[0],
+  whoami: async () => ({ role: "admin", principalKind: "token", principalName: "preview" }),
   getRuntimeAvailability: async () => ({
     docker: { state: "available" },
     gvisor: { state: "off" },
@@ -197,14 +198,28 @@ for (const id of PLUGINS) {
   pluginDirs.push(dir);
 }
 
+// Two saved profiles for the profile menu; both talk to this same stand-in.
+const configEnv = { XDG_CONFIG_HOME: join(local.root, "config") };
+await saveConfig({ apiUrl: "https://aerolvm.preview", apiToken: "preview-token" }, configEnv, {
+  profile: "preview",
+});
+await saveConfig({ apiUrl: "https://staging.aerolvm.preview", apiToken: "staging" }, configEnv, {
+  profile: "staging",
+  activate: false,
+});
+// New profile accepts any token but "bad", without contacting a server.
+const probeServer = async (server: { apiToken: string }) => {
+  if (server.apiToken === "bad") throw new Error("401 Unauthorized");
+};
 const profile = { name: "preview", apiUrl: "https://aerolvm.preview" };
 const host = new PluginHost({
   version: "dev",
   api: api as never,
   core: api,
   profile,
-  env: { XDG_CONFIG_HOME: join(local.root, "config") },
+  env: configEnv,
   extraPluginDirs: pluginDirs,
+  probeServer,
 });
 const companions = new CompanionManager({
   api: api as never,
@@ -267,12 +282,32 @@ const server = await serve({
   profile,
   assets: await buildWeb({ minify: false }),
   port,
+  switchProfile: async (name) => {
+    const loaded = await loadConfig(configEnv, { profile: name });
+    const next = {
+      name,
+      apiUrl: loaded.config?.apiUrl ?? "https://aerolvm.preview",
+    };
+    const switched = new PluginHost({
+      version: "dev",
+      api: api as never,
+      core: api,
+      profile: next,
+      env: configEnv,
+      extraPluginDirs: pluginDirs,
+      probeServer,
+    });
+    await switched.load();
+    console.error(`switched to ${name}`);
+    return { host: switched, api, profile: next };
+  },
 });
 console.log(server.loginUrl);
 const stop = async () => {
+  const current = server.host;
   await server.stop();
   companions.dispose();
-  await host.dispose();
+  await current.dispose();
   await local.dispose();
   process.exit(0);
 };

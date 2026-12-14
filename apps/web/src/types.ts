@@ -18,6 +18,10 @@ export interface SandboxActionInfo {
 export interface Hello {
   version: string;
   profile: { name: string; apiUrl: string } | null;
+  /** Every saved profile; tokens never leave the server. */
+  profiles: { name: string; apiUrl: string }[];
+  /** Why profiles can't be switched or added here, or null. */
+  profilesLocked: string | null;
   connected: boolean;
   homeTabs: TabInfo[];
   sandboxTabs: TabInfo[];
@@ -53,6 +57,7 @@ export interface Outcome {
   back?: boolean;
   home?: boolean;
   openSandbox?: string;
+  switchProfile?: string;
   error?: string;
 }
 

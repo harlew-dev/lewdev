@@ -84,6 +84,7 @@ export {
   loadConfig,
   normalizeApiUrl,
   normalizeProfileName,
+  profileNameFromUrl,
   saveConfig,
   setActiveProfile,
 } from "./config.js";

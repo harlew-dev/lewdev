@@ -12,7 +12,8 @@ It prints a login link like `http://127.0.0.1:7317/?token=…`. Opening it signs
 
 - It only listens on this machine (`127.0.0.1`, `localhost` or `::1`). Other addresses are refused for now.
 - Requests for another host name, or from another site, are refused, so other websites open in your browser can't reach it.
-- `--profile <name>` serves another saved profile.
+- `--profile <name>` starts on another saved profile.
+- The menu at the top of the sidebar shows the profile in use. From it you can switch to another saved profile, open Profile settings (the server, the account the token signs in as, and Delete profile), or add a new profile: lewdev checks its API URL and token before saving it. Switching makes that profile the one lewdev starts with next, like switching in the TUI, and reloads the page. While `SB_API_URL` or `SB_API_TOKEN` is set, profiles can't be switched or added.
 - It checks for plugin updates when it starts, like the TUI.
 
 Press Ctrl+C to stop it.

@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 
+import { Avatar } from "@/components/ui/avatar";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
@@ -26,6 +27,7 @@ import { Inline, Stack } from "@/components/ui/layout";
 import {
   Menu,
   MenuItem,
+  MenuItemDescription,
   MenuItemLabel,
   MenuPopup,
   MenuSeparator,
@@ -35,6 +37,7 @@ import { Navbar, NavbarGroup, NavbarLink, NavbarSpacer } from "@/components/ui/n
 import { PageHeader } from "@/components/ui/page-header";
 import {
   Sidebar,
+  SidebarButton,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -54,7 +57,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Code, Strong, Text, TextLink } from "@/components/ui/text";
+import { Code, Text, TextLink } from "@/components/ui/text";
 import { toast as showToast } from "@/components/ui/toast";
 import { go, href, parse, type Route } from "./route";
 import type { ConnectionState, RpcClient } from "./rpc";
@@ -75,6 +78,8 @@ interface AppContext {
   origin: BackLink;
   toast(message: string, tone?: Tone): void;
   confirm(confirm: Confirm, destructive: boolean): Promise<boolean>;
+  /** Switches the server to a saved profile and reloads on the sandbox list. */
+  switchProfile(name: string): Promise<void>;
 }
 
 const Ctx = createContext<AppContext | null>(null);
@@ -121,11 +126,15 @@ function sizeLabel(sandbox: Sandbox): string {
 // ---------------------------------------------------------------- outcomes
 
 function useOutcome(sandboxId?: string) {
-  const { toast } = useApp();
+  const { toast, switchProfile } = useApp();
   return useCallback(
     (outcome: Outcome) => {
       if (outcome.error) toast(outcome.error, "error");
       if (outcome.toast) toast(outcome.toast.message, outcome.toast.tone);
+      if (outcome.switchProfile) {
+        void switchProfile(outcome.switchProfile);
+        return;
+      }
       if (outcome.terminal) {
         go({
           kind: "terminal",
@@ -156,7 +165,7 @@ function useOutcome(sandboxId?: string) {
       }
       if (outcome.back) window.history.back();
     },
-    [toast, sandboxId],
+    [toast, switchProfile, sandboxId],
   );
 }
 
@@ -791,27 +800,103 @@ function ConnectionStatus({ hello, state }: { hello: Hello | null; state: Connec
       />
     );
   }
-  if (!hello?.profile) {
-    return (
-      <Inline gap="sm" wrap={false}>
-        <Badge tone="warning">Not connected</Badge>
-        <Text size="sm">No AerolVM profile</Text>
-      </Inline>
-    );
-  }
+  // The profile is in the menu at the top; the foot says which lewdev and whether it's connected.
   return (
-    <Stack gap="none">
-      <Inline gap="sm" wrap={false}>
-        <Text size="sm" tone="foreground" weight="medium" truncate>
-          {hello.profile.name}
-        </Text>
-        <Badge tone="success">Connected</Badge>
-      </Inline>
-      <Text size="xs" truncate>
-        {new URL(hello.profile.apiUrl).host}
+    <Inline gap="sm" wrap={false}>
+      <Text size="sm" tone="foreground" weight="medium">
+        lewdev
       </Text>
-    </Stack>
+      {hello?.version ? <Badge>{hello.version}</Badge> : null}
+      {hello?.profile ? (
+        <Badge tone="success">Connected</Badge>
+      ) : (
+        <Badge tone="warning">Not connected</Badge>
+      )}
+    </Inline>
   );
+}
+
+const PROFILE_SETTINGS_HREF = href({
+  kind: "page",
+  pluginId: BUILTIN_PLUGIN,
+  viewId: "profile",
+  params: {},
+  title: "Profile settings",
+});
+
+const NEW_PROFILE_HREF = href({
+  kind: "page",
+  pluginId: BUILTIN_PLUGIN,
+  viewId: "new-profile",
+  params: {},
+  title: "New profile",
+});
+
+function profileInitials(name: string): string {
+  return (
+    name
+      .replace(/[^a-z0-9]/gi, "")
+      .slice(0, 2)
+      .toUpperCase() || "?"
+  );
+}
+
+/** The sidebar's top: the profile in use, and a menu to manage or switch it. */
+function ProfileMenu({ hello }: { hello: Hello | null }) {
+  const { switchProfile } = useApp();
+  const current = hello?.profile ?? null;
+  const locked = hello?.profilesLocked ?? null;
+  const profiles = hello?.profiles ?? [];
+  return (
+    <Menu>
+      <MenuTrigger as={SidebarButton}>
+        <Avatar initials={current ? profileInitials(current.name) : "?"} size={32} />
+        <SidebarLabel>{current?.name ?? "No profile"}</SidebarLabel>
+        <Icon name="chevron-up-down" data-slot="icon" />
+      </MenuTrigger>
+      <MenuPopup minWidth="md" anchor="bottom start">
+        <MenuItem href={PROFILE_SETTINGS_HREF}>
+          <Icon name="settings" />
+          <MenuItemLabel>Profile settings</MenuItemLabel>
+        </MenuItem>
+        {profiles.length > 0 ? <MenuSeparator /> : null}
+        {profiles.map((profile) => {
+          const isCurrent = profile.name === current?.name;
+          return (
+            <MenuItem
+              key={profile.name}
+              selected={isCurrent}
+              disabled={locked !== null && !isCurrent}
+              onClick={() => {
+                if (!isCurrent) void switchProfile(profile.name);
+              }}
+            >
+              <Avatar initials={profileInitials(profile.name)} size={24} />
+              <MenuItemLabel>{profile.name}</MenuItemLabel>
+              <MenuItemDescription>{hostOf(profile.apiUrl)}</MenuItemDescription>
+            </MenuItem>
+          );
+        })}
+        {locked === null ? (
+          <>
+            <MenuSeparator />
+            <MenuItem href={NEW_PROFILE_HREF}>
+              <Icon name="plus" />
+              <MenuItemLabel>New profile</MenuItemLabel>
+            </MenuItem>
+          </>
+        ) : null}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+function hostOf(apiUrl: string): string {
+  try {
+    return new URL(apiUrl).host;
+  } catch {
+    return apiUrl;
+  }
 }
 
 function AppSidebar({
@@ -833,13 +918,7 @@ function AppSidebar({
   return (
     <Sidebar>
       <SidebarHeader>
-        <SidebarInset>
-          <Inline gap="sm" wrap={false}>
-            <Icon name="terminal" size={20} />
-            <Strong>lewdev</Strong>
-            {hello?.version ? <Badge>{hello.version}</Badge> : null}
-          </Inline>
-        </SidebarInset>
+        <ProfileMenu hello={hello} />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -996,7 +1075,22 @@ export function App({ rpc }: { rpc: RpcClient }) {
     }
   }, [route, hello]);
 
-  const ctx: AppContext = { rpc, hello, origin, toast, confirm };
+  const switchProfile = useCallback(
+    async (name: string) => {
+      try {
+        await rpc.call("profile.switch", { name });
+      } catch (error) {
+        toast(error instanceof Error ? error.message : String(error), "error");
+        return;
+      }
+      // Every view and terminal belonged to the old profile: start afresh.
+      window.location.hash = href({ kind: "sandboxes" });
+      window.location.reload();
+    },
+    [rpc, toast],
+  );
+
+  const ctx: AppContext = { rpc, hello, origin, toast, confirm, switchProfile };
   return (
     <Ctx.Provider value={ctx}>
       <SidebarLayout

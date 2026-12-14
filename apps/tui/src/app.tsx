@@ -3744,6 +3744,18 @@ export function App() {
     });
   }
 
+  /** A built-in page saved or removed a profile: pick up the list, then switch. */
+  async function reloadProfilesThenSwitch(name: string): Promise<void> {
+    try {
+      const loaded = await loadConfig(process.env, { profile: name });
+      setProfiles(loaded.profiles);
+    } catch (error) {
+      showToast("error", describeError(error));
+      return;
+    }
+    await switchProfile(name);
+  }
+
   async function switchProfile(name: string): Promise<void> {
     if (profileBlocked) {
       showToast("info", profileBlocked);
@@ -6250,6 +6262,9 @@ export function App() {
           onTerminal={pluginTerminal}
           onHome={pluginHome}
           onOpenSandbox={pluginOpenSandbox}
+          onSwitchProfile={(name) => {
+            void reloadProfilesThenSwitch(name);
+          }}
           onToast={(kind, message) => showToast(kind, message)}
           onQuit={quit}
           onHints={setPluginHints}
