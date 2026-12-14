@@ -1,5 +1,6 @@
 import {
   type Action,
+  fieldVisible,
   type FormField,
   type FormValues,
   type FormView,
@@ -25,8 +26,8 @@ function actionKeys(prefix: string, actions: Action[] | undefined): Selectable[]
   }));
 }
 
-/** The cursor stops of a view, in reading order. */
-export function selectables(tree: View, prefix = "v"): Selectable[] {
+/** The cursor stops of a view, in reading order; form fields hidden by `when` are skipped. */
+export function selectables(tree: View, prefix = "v", values: FormValues = {}): Selectable[] {
   switch (tree.type) {
     case "list":
       return [
@@ -39,11 +40,13 @@ export function selectables(tree: View, prefix = "v"): Selectable[] {
       ];
     case "form":
       return [
-        ...tree.fields.map((field) => ({
-          kind: "field" as const,
-          key: `${prefix}-field-${field.id}`,
-          field,
-        })),
+        ...tree.fields
+          .filter((field) => fieldVisible(field, values))
+          .map((field) => ({
+            kind: "field" as const,
+            key: `${prefix}-field-${field.id}`,
+            field,
+          })),
         { kind: "submit" as const, key: `${prefix}-submit`, action: tree.submit },
         ...actionKeys(prefix, tree.actions),
       ];
@@ -65,7 +68,9 @@ export function selectables(tree: View, prefix = "v"): Selectable[] {
       return [...out, ...actionKeys(prefix, tree.actions)];
     }
     case "stack":
-      return tree.children.flatMap((child, index) => selectables(child, `${prefix}${index}`));
+      return tree.children.flatMap((child, index) =>
+        selectables(child, `${prefix}${index}`, values),
+      );
     case "terminal":
       return [];
     default:
@@ -138,10 +143,10 @@ export function formOf(tree: View | null): FormView | null {
   return null;
 }
 
-/** Fields whose required value is empty, by label. */
+/** Shown fields whose required value is empty, by label. */
 export function missingRequired(form: FormView, values: FormValues): string[] {
   return form.fields
-    .filter((field) => field.required)
+    .filter((field) => field.required && fieldVisible(field, values))
     .filter((field) => {
       const value = values[field.id];
       return value === undefined || value === "" || (Array.isArray(value) && value.length === 0);

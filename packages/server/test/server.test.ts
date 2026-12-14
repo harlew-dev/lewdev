@@ -182,7 +182,9 @@ test("websocket RPC: hello, views, confirmations, actions and terminals", async 
 
   const hello = await client.call("hello");
   expect(hello.result.homeTabs.map((t: { viewId: string }) => t.viewId)).toContain("count");
-  expect(hello.result.sandboxActions[0]).toMatchObject({ pluginId: "counter", id: "hi" });
+  expect(
+    hello.result.sandboxActions.find((a: { pluginId: string }) => a.pluginId === "counter"),
+  ).toMatchObject({ pluginId: "counter", id: "hi" });
 
   const opened = await client.call("view.open", {
     pluginId: "counter",

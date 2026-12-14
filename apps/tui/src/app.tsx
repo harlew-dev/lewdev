@@ -10,7 +10,6 @@ import {
   cleanupDirectSsh,
   completeRemotePath,
   type ConfigSource,
-  type CreateSandboxInput,
   type CreatedApiToken,
   type CustomDomainInfo,
   DEFAULT_PROFILE,
@@ -66,21 +65,17 @@ import {
   readAuthorizedKeys,
   readDirectPublicKey,
   readDirectSshConfigBlock,
-  type RegisterSnapshotInput,
   removeAuthorizedKey,
   resetDirectSsh,
   resolveRemotePath,
-  type RuntimeAvailabilityReport,
   type SandboxDetails,
   type SandboxFileEntry,
   type SandboxInfo,
   saveConfig,
   saveGatewayHostKeys,
-  savePrivateKey,
   scanGatewayHostKeys,
   setActiveProfile as persistActiveProfile,
   setupDirectSsh,
-  type SnapshotInfo,
   SSH_PORT,
   sshHostFromApiUrl,
   summarizeUsage,
@@ -96,10 +91,17 @@ import {
 } from "@lewdev/core";
 import type { KeyEvent, ScrollBoxRenderable } from "@opentui/core";
 import { decodePasteBytes } from "@opentui/core";
-import { type NavigateOutcome, type PluginHost, runPluginAction } from "@lewdev/host";
+import {
+  BUILTIN_ID,
+  moveSize,
+  type NavigateOutcome,
+  type PluginHost,
+  runPluginAction,
+  SANDBOXES_CHANGED,
+  SNAPSHOTS_CHANGED,
+} from "@lewdev/host";
 import type { HookName, HookPayloads, TerminalTarget } from "@lewdev/plugin-api";
 import { useKeyboard, usePaste, useRenderer } from "@opentui/react";
-import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ReactNode } from "react";
@@ -113,16 +115,12 @@ import {
   buildAddCustomDomainActions,
   buildAuditLogActions,
   buildConnectActions,
-  buildCreateSnapshotActions,
-  buildCreateSnapshotConfirmActions,
   buildCustomDomainsPageActions,
   buildDeleteActions,
   buildForgetHostActions,
   buildLifecycleActions,
   buildNetworkLimitsActions,
   buildNetworkUsageActions,
-  buildNewSandboxActions,
-  buildNewSnapshotActions,
   buildOpenPortActions,
   buildPortsPageActions,
   buildRemoveCustomDomainActions,
@@ -140,9 +138,6 @@ import {
   buildSessionLogActions,
   buildSessionsPageActions,
   buildSetupSshActions,
-  buildSnapshotDeleteActions,
-  buildSnapshotListActions,
-  buildSnapshotPageActions,
   buildSshDetailsActions,
   buildSshIncludeActions,
   buildTrustHostActions,
@@ -211,14 +206,10 @@ import {
 } from "./files-browser";
 import {
   filterSandboxes,
-  filterSnapshots,
   nextSortMode,
   SANDBOX_SORT_MODES,
-  SNAPSHOT_SORT_MODES,
   sortSandboxes,
-  sortSnapshots,
   type SortMode,
-  type SnapshotSortMode,
 } from "./list-view";
 import {
   ACCOUNT_PAGE,
@@ -234,43 +225,13 @@ import {
   pushSandboxScoped as pushScopedPage,
   ROOT_PAGE,
   type SandboxPageTarget,
-  SNAPSHOTS_PAGE,
 } from "./navigation";
 import { backgroundPluginUpdates, createPluginHost, startPluginHost } from "./plugin-host";
 import { AccountScreen, ProfileSwitcherPanel } from "./screens/account";
 import { PluginViewScreen } from "./screens/plugin-view";
 import { type ConnectField, type ConnectFormState, ConnectScreen } from "./screens/connect";
-import {
-  buildSnapshotMenuOptions,
-  CREATE_DEFAULT,
-  type CreateFocus,
-  type CreateFormValues,
-  createLifecycleInput,
-  createRuntimeInput,
-  runtimeRowOptions,
-  createSizeInput,
-  type DockerfileMode,
-  IMAGE_MENU_OPTIONS,
-  imageOptionIndex,
-  menuOptionAt,
-  moveRuntimeChoice,
-  moveSize,
-  nextCreateFocus,
-  nextMenuIndex,
-  resolveDockerfilePath,
-  selectImageOption,
-  selectSnapshotOption,
-  snapshotOptionIndex,
-  toggleDockerfileMode,
-  toggleStopIdle,
-  UNKNOWN_RUNTIME_REPORT,
-} from "./create-form";
-import { CreateScreen } from "./screens/create";
-import { ConfirmCreateSnapshotScreen } from "./screens/confirm-create-snapshot";
-import { CreateSnapshotScreen, type CreateSnapshotFocus } from "./screens/create-snapshot";
 import { AddSshKeyScreen } from "./screens/add-ssh-key";
 import { DeleteSandboxScreen } from "./screens/delete-sandbox";
-import { DeleteSnapshotScreen } from "./screens/delete-snapshot";
 import { DetailsScreen } from "./screens/details";
 import { DisableSshScreen } from "./screens/disable-ssh";
 import { FilesScreen } from "./screens/files";
@@ -317,7 +278,6 @@ import { EnablePublicSshScreen } from "./screens/enable-public-ssh";
 import { ForgetHostScreen } from "./screens/forget-host";
 import { HelpScreen } from "./screens/help";
 import { ListScreen } from "./screens/list";
-import { NewSnapshotScreen } from "./screens/new-snapshot";
 import { OpenPortScreen, type PortFormValues } from "./screens/open-port";
 import { PORT_PROTOCOL_OPTIONS, PORT_VISIBILITY_OPTIONS, portAddress } from "./port-options";
 import { PortsScreen } from "./screens/ports";
@@ -325,8 +285,6 @@ import { RemoveSshKeyScreen } from "./screens/remove-ssh-key";
 import { ResetSshScreen } from "./screens/reset-ssh";
 import { SessionLogScreen } from "./screens/session-log";
 import { SessionsScreen } from "./screens/sessions";
-import { SnapshotDetailsScreen } from "./screens/snapshot-details";
-import { SnapshotsScreen } from "./screens/snapshots";
 import { SetupSshScreen, type SetupSteps } from "./screens/setup-ssh";
 import { SshDetailsScreen } from "./screens/ssh-details";
 import { SshIncludeScreen } from "./screens/ssh-include";
@@ -338,16 +296,6 @@ import {
   type TerminalSessionHandle,
 } from "./screens/ssh-terminal";
 import { tailSessionLog } from "./sessions";
-import {
-  createSnapshotNeedsConfirmation,
-  createValuesFromSnapshot,
-  NEW_SNAPSHOT_DEFAULT,
-  type NewSnapshotFocus,
-  type NewSnapshotFormValues,
-  newSnapshotSizeInput,
-  nextNewSnapshotFocus,
-  toggleSnapshotSource,
-} from "./snapshot-form";
 import { colors } from "./theme";
 import { VERSION } from "./version";
 
@@ -377,7 +325,6 @@ function isHelpKey(key: KeyEvent): boolean {
 }
 
 const CONNECT_FIELDS: [ConnectField, ...ConnectField[]] = ["profile", "url", "token", "submit"];
-const CREATE_SNAPSHOT_FIELDS: [CreateSnapshotFocus, ...CreateSnapshotFocus[]] = ["name", "submit"];
 
 function emptySetupSteps(): SetupSteps {
   return Object.fromEntries(
@@ -460,45 +407,6 @@ function targetForSandbox(sandbox: SandboxInfo): SandboxPageTarget {
   return { id: sandbox.id, label: sandboxLabel(sandbox) };
 }
 
-async function readDockerfileContents(values: {
-  dockerfileMode: DockerfileMode;
-  dockerfileContents: string;
-  dockerfilePath: string;
-}): Promise<string> {
-  if (values.dockerfileMode === "paste") {
-    if (!values.dockerfileContents.trim()) {
-      throw new Error("Paste or type a Dockerfile.");
-    }
-    return values.dockerfileContents;
-  }
-
-  const path = values.dockerfilePath.trim();
-  if (!path) {
-    throw new Error("Dockerfile path is required.");
-  }
-  const initial = resolveDockerfilePath(path);
-  let resolved = initial;
-  try {
-    const info = await stat(initial);
-    if (info.isDirectory()) {
-      resolved = join(initial, "Dockerfile");
-    }
-  } catch (error) {
-    throw new Error(`Could not read ${initial}: ${describeError(error)}`);
-  }
-
-  let contents: string;
-  try {
-    contents = await readFile(resolved, "utf8");
-  } catch (error) {
-    throw new Error(`Could not read ${resolved}: ${describeError(error)}`);
-  }
-  if (!contents.trim()) {
-    throw new Error(`The Dockerfile at ${resolved} is empty.`);
-  }
-  return contents;
-}
-
 export function App() {
   const renderer = useRenderer();
 
@@ -559,39 +467,8 @@ export function App() {
   const hasSandboxes = useRef(false);
   const clipboardBusy = useRef(false);
 
-  const [snapshots, setSnapshots] = useState<SnapshotInfo[]>([]);
-  /** Snapshot name, NEW_ROW, or null before the first move. */
-  const [snapshotSelection, setSnapshotSelection] = useState<string | null>(null);
-  const [snapshotFilter, setSnapshotFilter] = useState("");
-  const [snapshotSort, setSnapshotSort] = useState<SnapshotSortMode>("newest");
-  const [snapshotsLoading, setSnapshotsLoading] = useState(false);
-  const [snapshotsError, setSnapshotsError] = useState<string | null>(null);
-  const hasSnapshots = useRef(false);
-  const [snapshotsLoaded, setSnapshotsLoaded] = useState(false);
-
-  const [snapshotDetails, setSnapshotDetails] = useState<SnapshotInfo | null>(null);
-  const [snapshotDetailsLoading, setSnapshotDetailsLoading] = useState(false);
-  const [snapshotDetailsError, setSnapshotDetailsError] = useState<string | null>(null);
-
-  const [createSnapshotName, setCreateSnapshotName] = useState("");
-  const [createSnapshotFocus, setCreateSnapshotFocus] = useState<CreateSnapshotFocus>("name");
-  const [createSnapshotError, setCreateSnapshotError] = useState<string | null>(null);
-
-  const [newSnapshotValues, setNewSnapshotValues] =
-    useState<NewSnapshotFormValues>(NEW_SNAPSHOT_DEFAULT);
-  const [newSnapshotFocus, setNewSnapshotFocus] = useState<NewSnapshotFocus>("name");
-  const [newSnapshotError, setNewSnapshotError] = useState<string | null>(null);
-
-  const [createValues, setCreateValues] = useState<CreateFormValues>(CREATE_DEFAULT);
-  const [createFocus, setCreateFocus] = useState<CreateFocus>("image");
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [createRuntimeAvailability, setCreateRuntimeAvailability] =
-    useState<RuntimeAvailabilityReport>(UNKNOWN_RUNTIME_REPORT);
-  const createRuntimeRequest = useRef(0);
-  const [imageMenuOpen, setImageMenuOpen] = useState(false);
-  const [imageMenuIndex, setImageMenuIndex] = useState(0);
-  const [snapshotMenuOpen, setSnapshotMenuOpen] = useState(false);
-  const [snapshotMenuIndex, setSnapshotMenuIndex] = useState(0);
+  /** For the Account tab's usage line; the Snapshots tab is a built-in view. */
+  const [snapshotCount, setSnapshotCount] = useState<number | null>(null);
 
   const [lifecycleValues, setLifecycleValues] = useState<LifecycleFormValues | null>(null);
   const [lifecycleFocus, setLifecycleFocus] = useState<LifecycleFocus>("stop-idle");
@@ -716,10 +593,6 @@ export function App() {
     () => sortSandboxes(filterSandboxes(sandboxes, sandboxFilter), sandboxSort),
     [sandboxes, sandboxFilter, sandboxSort],
   );
-  const visibleSnapshots = useMemo(
-    () => sortSnapshots(filterSnapshots(snapshots, snapshotFilter), snapshotSort),
-    [snapshots, snapshotFilter, snapshotSort],
-  );
   const sandboxNewSelected = sandboxSelection === NEW_ROW || visibleSandboxes.length === 0;
   const selected = sandboxNewSelected
     ? visibleSandboxes.length
@@ -728,38 +601,7 @@ export function App() {
         visibleSandboxes.findIndex((sandbox) => sandbox.id === sandboxSelection),
       );
   const selectedSandbox = sandboxNewSelected ? undefined : visibleSandboxes[selected];
-  const snapshotNewSelected = snapshotSelection === NEW_ROW || visibleSnapshots.length === 0;
-  const snapshotSelected = snapshotNewSelected
-    ? visibleSnapshots.length
-    : Math.max(
-        0,
-        visibleSnapshots.findIndex((snapshot) => snapshot.name === snapshotSelection),
-      );
-  const selectedSnapshot = snapshotNewSelected ? undefined : visibleSnapshots[snapshotSelected];
-  const listFilter = page.kind === "snapshots" ? snapshotFilter : sandboxFilter;
-  const snapshotPageName = page.kind === "snapshot" ? page.name : null;
-  const snapshotMenuOptions = useMemo(
-    () => buildSnapshotMenuOptions(snapshots, snapshotsLoaded),
-    [snapshots, snapshotsLoaded],
-  );
-  const previousSnapshotMenuOptions = useRef(snapshotMenuOptions);
-
-  // Snapshots can finish loading while the Snapshot menu is open; keep the
-  // cursor on the same option instead of the same row index.
-  useEffect(() => {
-    const previous = previousSnapshotMenuOptions.current;
-    previousSnapshotMenuOptions.current = snapshotMenuOptions;
-    if (previous === snapshotMenuOptions) {
-      return;
-    }
-    setSnapshotMenuIndex((index) => {
-      const option = menuOptionAt(previous, index);
-      const moved = option
-        ? snapshotMenuOptions.findIndex((candidate) => candidate.id === option.id)
-        : -1;
-      return moved >= 0 ? moved : Math.min(index, Math.max(0, snapshotMenuOptions.length - 1));
-    });
-  }, [snapshotMenuOptions]);
+  const listFilter = sandboxFilter;
 
   const showToast = useCallback((kind: ToastMessage["kind"], message: string) => {
     setToast({ kind, message });
@@ -834,28 +676,32 @@ export function App() {
     };
   }, [booting, api, hostProfile, hostApiUrl, showToast]);
 
-  /** Built-in tabs, then plugin home tabs, then Plugins. */
+  /** Sandboxes, the built-in views' home tabs (Snapshots), Account, then plugin tabs. */
   const homePages = useMemo<Page[]>(() => {
-    const pages: Page[] = [ROOT_PAGE, SNAPSHOTS_PAGE, ACCOUNT_PAGE];
-    if (pluginHost) {
-      for (const tab of pluginHost.homeTabs()) {
-        pages.push({
-          kind: "plugin-page",
-          pluginId: tab.pluginId,
-          viewId: tab.viewId,
-          params: {},
-          title: pluginHost.viewTitle(tab, {}),
-          home: true,
-        });
-      }
-    }
-    return pages;
+    const tabs: Page[] = (pluginHost?.homeTabs() ?? []).map((tab) => ({
+      kind: "plugin-page",
+      pluginId: tab.pluginId,
+      viewId: tab.viewId,
+      params: {},
+      title: pluginHost?.viewTitle(tab, {}) ?? tab.viewId,
+      home: true,
+    }));
+    const builtIn = (page: Page) =>
+      page.kind === "plugin-page" && page.pluginId === BUILTIN_ID && page.viewId !== "plugins";
+    return [ROOT_PAGE, ...tabs.filter(builtIn), ACCOUNT_PAGE, ...tabs.filter((t) => !builtIn(t))];
   }, [pluginHost]);
   const homeTabInfos = useMemo<HomeTabInfo[]>(
     () =>
-      homePages.slice(3).flatMap((entry) => {
+      homePages.flatMap((entry) => {
         const key = homeKey(entry);
-        return key && entry.kind === "plugin-page" ? [{ key, label: entry.title }] : [];
+        if (!key) return [];
+        const label =
+          entry.kind === "plugin-page"
+            ? entry.title
+            : entry.kind === "account"
+              ? "Account"
+              : "Sandboxes";
+        return [{ key, label }];
       }),
     [homePages],
   );
@@ -902,6 +748,24 @@ export function App() {
         title: target.title,
       }),
     );
+  }
+
+  function pluginHome(): void {
+    setSelectedActionId(null);
+    setStack([ROOT_PAGE]);
+    void refreshList(false);
+  }
+
+  function pluginOpenSandbox(sandboxId: string): void {
+    setSelectedActionId(null);
+    setSandboxSelection(sandboxId);
+    void refreshList(false).then((items) => {
+      const sandbox = items.find((entry) => entry.id === sandboxId);
+      setStack([
+        ROOT_PAGE,
+        { kind: "sandbox", id: sandboxId, label: sandbox ? sandboxLabel(sandbox) : sandboxId },
+      ]);
+    });
   }
 
   function pluginTerminal(target: TerminalTarget): void {
@@ -1216,50 +1080,16 @@ export function App() {
     [api],
   );
 
-  const refreshSnapshots = useCallback(
-    async (showLoading = false): Promise<SnapshotInfo[]> => {
-      if (!api) {
-        return [];
-      }
-      if (showLoading) {
-        setSnapshotsLoading(true);
-      }
-      try {
-        const items = await api.listSnapshots();
-        setSnapshots(items);
-        setSnapshotsLoaded(true);
-        setSnapshotsError(null);
-        return items;
-      } catch (error) {
-        setSnapshotsError(describeError(error));
-        return [];
-      } finally {
-        if (showLoading) {
-          setSnapshotsLoading(false);
-        }
-      }
-    },
-    [api],
-  );
-
-  const loadSnapshotDetails = useCallback(
-    async (name: string): Promise<void> => {
-      if (!api) {
-        return;
-      }
-      setSnapshotDetailsLoading(true);
-      try {
-        const next = await api.getSnapshot(name);
-        setSnapshotDetails(next);
-        setSnapshotDetailsError(null);
-      } catch (error) {
-        setSnapshotDetailsError(describeError(error));
-      } finally {
-        setSnapshotDetailsLoading(false);
-      }
-    },
-    [api],
-  );
+  const refreshSnapshotCount = useCallback(async (): Promise<void> => {
+    if (!api) {
+      return;
+    }
+    try {
+      setSnapshotCount((await api.listSnapshots()).length);
+    } catch {
+      // The count is only shown on the Account tab; leave it unknown.
+    }
+  }, [api]);
 
   const quit = useCallback(() => {
     try {
@@ -1295,16 +1125,29 @@ export function App() {
     hasSandboxes.current = sandboxes.length > 0;
   }, [sandboxes.length]);
 
-  useEffect(() => {
-    hasSnapshots.current = snapshots.length > 0;
-  }, [snapshots.length]);
+  const onSnapshotsTab =
+    page.kind === "plugin-page" && page.pluginId === BUILTIN_ID && page.viewId === "snapshots";
 
   useEffect(() => {
-    if (!api) {
+    if (!api || (page.kind !== "account" && !onSnapshotsTab)) {
       return;
     }
-    void refreshSnapshots(false);
-  }, [api, refreshSnapshots]);
+    void refreshSnapshotCount();
+  }, [api, page.kind, onSnapshotsTab, refreshSnapshotCount]);
+
+  useEffect(() => {
+    if (!pluginHost) {
+      return;
+    }
+    return pluginHost.events.on(SNAPSHOTS_CHANGED, () => void refreshSnapshotCount());
+  }, [pluginHost, refreshSnapshotCount]);
+
+  useEffect(() => {
+    if (!pluginHost) {
+      return;
+    }
+    return pluginHost.events.on(SANDBOXES_CHANGED, () => void refreshList(false));
+  }, [pluginHost, refreshList]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1420,10 +1263,7 @@ export function App() {
   }, [profiles.length, accountTokens.length]);
 
   useEffect(() => {
-    if (
-      !api ||
-      (page.kind !== "sandboxes" && page.kind !== "snapshots" && page.kind !== "account")
-    ) {
+    if (!api || (page.kind !== "sandboxes" && page.kind !== "account")) {
       return;
     }
     void refreshList(!hasSandboxes.current);
@@ -1437,26 +1277,6 @@ export function App() {
       clearInterval(timer);
     };
   }, [api, page.kind, refreshList]);
-
-  useEffect(() => {
-    if (!api || page.kind !== "snapshots") {
-      return;
-    }
-    void refreshSnapshots(!hasSnapshots.current);
-    const timer = setInterval(() => {
-      void refreshSnapshots(false);
-    }, 3000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [api, page.kind, refreshSnapshots]);
-
-  useEffect(() => {
-    if (!api || page.kind !== "new-sandbox") {
-      return;
-    }
-    void refreshSnapshots(false);
-  }, [api, page.kind, refreshSnapshots]);
 
   useEffect(() => {
     if (!api || page.kind !== "sessions") {
@@ -1565,14 +1385,6 @@ export function App() {
     };
   }, [api, sandboxId, sessionLogId]);
 
-  useEffect(() => {
-    if (snapshotPageName === null) {
-      return;
-    }
-    setSnapshotDetailsLoading(true);
-    void loadSnapshotDetails(snapshotPageName);
-  }, [snapshotPageName, loadSnapshotDetails]);
-
   const team = account?.team && account.team !== "*" ? account.team : null;
 
   useEffect(() => {
@@ -1580,10 +1392,7 @@ export function App() {
       setTeamQuota(null);
       return;
     }
-    if (
-      !api ||
-      (page.kind !== "sandboxes" && page.kind !== "snapshots" && page.kind !== "account")
-    ) {
+    if (!api || (page.kind !== "sandboxes" && page.kind !== "account")) {
       return;
     }
     let cancelled = false;
@@ -1613,11 +1422,11 @@ export function App() {
     () =>
       summarizeUsage({
         sandboxes,
-        snapshotCount: snapshotsLoaded ? snapshots.length : null,
+        snapshotCount,
         team: account?.team,
         quota: teamQuota,
       }),
-    [sandboxes, snapshots.length, snapshotsLoaded, account, teamQuota],
+    [sandboxes, snapshotCount, account, teamQuota],
   );
 
   useEffect(() => {
@@ -1846,14 +1655,17 @@ export function App() {
     if (!pluginHost) {
       return [];
     }
+    // Built-in views have their own places in the sandbox page's groups.
+    const fromPlugins = <T extends { pluginId: string }>(entries: T[]) =>
+      entries.filter((entry) => entry.pluginId !== BUILTIN_ID);
     return buildPluginEntries([
-      ...pluginHost.sandboxTabs().map((tab) => ({
+      ...fromPlugins(pluginHost.sandboxTabs()).map((tab) => ({
         pluginId: tab.pluginId,
         kind: "view" as const,
         id: tab.viewId,
         title: pluginHost.viewTitle(tab, {}),
       })),
-      ...pluginHost.sandboxActions().map(({ pluginId, contribution }) => ({
+      ...fromPlugins(pluginHost.sandboxActions()).map(({ pluginId, contribution }) => ({
         pluginId,
         kind: "action" as const,
         id: contribution.id,
@@ -1875,8 +1687,6 @@ export function App() {
     switch (page.kind) {
       case "sandboxes":
         return buildSandboxListActions();
-      case "snapshots":
-        return buildSnapshotListActions();
       case "account":
         return [];
       case "sandbox": {
@@ -1891,16 +1701,6 @@ export function App() {
         return buildResizeActions();
       case "lifecycle":
         return buildLifecycleActions();
-      case "snapshot":
-        return buildSnapshotPageActions();
-      case "delete-snapshot":
-        return buildSnapshotDeleteActions();
-      case "new-snapshot":
-        return buildNewSnapshotActions();
-      case "create-snapshot":
-        return buildCreateSnapshotActions();
-      case "confirm-create-snapshot":
-        return buildCreateSnapshotConfirmActions();
       case "ssh-details":
         return buildSshDetailsActions({
           canManageHostKeys: gatewayHost !== null,
@@ -1972,8 +1772,6 @@ export function App() {
         return buildDeleteActions();
       case "connect":
         return buildConnectActions({ canGoBack: config !== null });
-      case "new-sandbox":
-        return buildNewSandboxActions();
       case "sessions":
         return buildSessionsPageActions({
           sessions,
@@ -2055,16 +1853,6 @@ export function App() {
     }
     switch (id) {
       case "open": {
-        if (page.kind === "snapshots") {
-          if (selectedSnapshot) {
-            setSnapshotDetails(selectedSnapshot);
-            setSnapshotDetailsError(null);
-            push({ kind: "snapshot", name: selectedSnapshot.name });
-          } else {
-            openNewSnapshot();
-          }
-          return;
-        }
         if (!selectedSandbox) {
           openCreate();
           return;
@@ -2290,38 +2078,20 @@ export function App() {
       case "new":
         openCreate();
         return;
-      case "new-snapshot":
-        openNewSnapshot();
-        return;
       case "create-snapshot": {
         const target = actionTarget();
         if (target) {
-          setCreateSnapshotName("");
-          setCreateSnapshotFocus("name");
-          setCreateSnapshotError(null);
-          pushSandboxScoped({ kind: "create-snapshot", ...target });
+          pushSandboxScoped({
+            kind: "plugin-view",
+            ...target,
+            pluginId: BUILTIN_ID,
+            viewId: "create-snapshot",
+            params: {},
+            title: "Create snapshot",
+          });
         }
         return;
       }
-      case "confirm-create-snapshot":
-        void performCreateSnapshot();
-        return;
-      case "new-sandbox-from-snapshot": {
-        if (snapshotDetails) {
-          openCreateFromSnapshot(snapshotDetails);
-        }
-        return;
-      }
-      case "delete-snapshot": {
-        if (page.kind === "snapshot") {
-          push({ kind: "delete-snapshot", name: page.name });
-          setSelectedActionId("back");
-        }
-        return;
-      }
-      case "confirm-delete-snapshot":
-        void performDeleteSnapshot();
-        return;
       case "connect":
         openConnect();
         return;
@@ -3859,16 +3629,6 @@ export function App() {
     setFilterEditing(false);
     setListLoading(false);
     setListError(null);
-    setSnapshots([]);
-    setSnapshotSelection(null);
-    setSnapshotFilter("");
-    setSnapshotSort("newest");
-    setSnapshotsLoading(false);
-    setSnapshotsError(null);
-    setSnapshotsLoaded(false);
-    setSnapshotDetails(null);
-    setSnapshotDetailsLoading(false);
-    setSnapshotDetailsError(null);
     setDetails(null);
     setDetailsLoading(false);
     setDetailsError(null);
@@ -3997,12 +3757,8 @@ export function App() {
       showToast("info", `Already using profile ${name}.`);
       return;
     }
-    const destination =
-      page.kind === "snapshots"
-        ? SNAPSHOTS_PAGE
-        : page.kind === "account"
-          ? ACCOUNT_PAGE
-          : ROOT_PAGE;
+    setSnapshotCount(null);
+    const destination = page.kind === "account" ? ACCOUNT_PAGE : ROOT_PAGE;
     setBusyMessage(`Switching to ${name}…`);
     try {
       await persistActiveProfile(name);
@@ -4130,8 +3886,7 @@ export function App() {
       key.preventDefault();
       setProfileSwitcherOpen(false);
       const delta = key.name === "backtab" || key.shift ? -1 : 1;
-      const currentTab = page.kind === "snapshots" ? "snapshots" : "sandboxes";
-      switchHomeTab(currentTab, { delta });
+      switchHomeTab("sandboxes", { delta });
       return;
     }
     if (pressed !== null && /^[1-9]$/.test(pressed)) {
@@ -4546,88 +4301,14 @@ export function App() {
     }
   }
 
-  /** Reads the server's runtime list once each time the create form opens. */
-  async function loadCreateRuntimeAvailability(): Promise<void> {
-    const request = ++createRuntimeRequest.current;
-    const report = api ? await api.getRuntimeAvailability() : UNKNOWN_RUNTIME_REPORT;
-    if (createRuntimeRequest.current === request) {
-      setCreateRuntimeAvailability(report);
-      // A runtime picked before the report arrived may turn out to be off.
-      const muted = new Set(
-        runtimeRowOptions(report)
-          .filter((option) => option.disabled)
-          .map((option) => option.id),
-      );
-      setCreateValues((previous) =>
-        muted.has(previous.runtime) ? { ...previous, runtime: "default" } : previous,
-      );
-    }
-  }
-
   function openCreate(): void {
-    setCreateValues(CREATE_DEFAULT);
-    setCreateFocus("image");
-    setCreateError(null);
-    setCreateRuntimeAvailability(UNKNOWN_RUNTIME_REPORT);
-    void loadCreateRuntimeAvailability();
-    setImageMenuOpen(false);
-    setImageMenuIndex(0);
-    setSnapshotMenuOpen(false);
-    setSnapshotMenuIndex(0);
-    push({ kind: "new-sandbox" });
-  }
-
-  function openCreateFromSnapshot(snapshot: SnapshotInfo): void {
-    setCreateValues(createValuesFromSnapshot(snapshot));
-    setCreateFocus("image-snapshot");
-    setCreateError(null);
-    setCreateRuntimeAvailability(UNKNOWN_RUNTIME_REPORT);
-    void loadCreateRuntimeAvailability();
-    setImageMenuOpen(false);
-    setImageMenuIndex(0);
-    setSnapshotMenuOpen(false);
-    setSnapshotMenuIndex(0);
-    push({ kind: "new-sandbox" });
-  }
-
-  function openNewSnapshot(): void {
-    setNewSnapshotValues(NEW_SNAPSHOT_DEFAULT);
-    setNewSnapshotFocus("name");
-    setNewSnapshotError(null);
-    push({ kind: "new-snapshot" });
-  }
-
-  function openImageMenu(): void {
-    setImageMenuIndex(imageOptionIndex(createValues));
-    setSnapshotMenuOpen(false);
-    setImageMenuOpen(true);
-  }
-
-  function chooseImageOption(index: number): void {
-    const option = menuOptionAt(IMAGE_MENU_OPTIONS, index);
-    if (!option || option.disabled) {
-      return;
-    }
-    setCreateValues((previous) => selectImageOption(previous, option));
-    setImageMenuOpen(false);
-    if (option.kind === "snapshot") {
-      setCreateFocus("image-snapshot");
-    }
-  }
-
-  function openSnapshotMenu(): void {
-    setSnapshotMenuIndex(snapshotOptionIndex(createValues.snapshotName, snapshotMenuOptions));
-    setImageMenuOpen(false);
-    setSnapshotMenuOpen(true);
-  }
-
-  function chooseSnapshotOption(index: number): void {
-    const option = menuOptionAt(snapshotMenuOptions, index);
-    if (!option || option.disabled) {
-      return;
-    }
-    setCreateValues((previous) => selectSnapshotOption(previous, option));
-    setSnapshotMenuOpen(false);
+    push({
+      kind: "plugin-page",
+      pluginId: BUILTIN_ID,
+      viewId: "new-sandbox",
+      params: {},
+      title: "New sandbox",
+    });
   }
 
   function openProtocolMenu(): void {
@@ -4668,20 +4349,11 @@ export function App() {
       case "connect":
         void submitConnect();
         return;
-      case "new-sandbox":
-        void submitCreate();
-        return;
       case "resize":
         void submitResize();
         return;
       case "lifecycle":
         void submitLifecycle();
-        return;
-      case "new-snapshot":
-        void submitNewSnapshot();
-        return;
-      case "create-snapshot":
-        submitCreateSnapshot();
         return;
       case "open-port":
         void submitPort();
@@ -4902,109 +4574,6 @@ export function App() {
     }
   }
 
-  async function submitCreate(): Promise<void> {
-    if (!api || busyMessage) {
-      return;
-    }
-    setCreateError(null);
-
-    const input: CreateSandboxInput = {};
-    try {
-      const name = createValues.name.trim();
-      if (name) {
-        input.name = name;
-      }
-
-      const size = createSizeInput(createValues);
-      if (size.cpu !== undefined) {
-        input.cpu = size.cpu;
-      }
-      if (size.memoryMB !== undefined) {
-        input.memoryMB = size.memoryMB;
-      }
-      if (size.diskGB !== undefined) {
-        input.diskGB = size.diskGB;
-      }
-      const lifecycle = createLifecycleInput(createValues);
-      if (lifecycle !== undefined) {
-        input.lifecycle = lifecycle;
-      }
-      const runtime = createRuntimeInput(createValues);
-      if (runtime !== undefined) {
-        input.runtime = runtime;
-      }
-
-      switch (createValues.imageSource) {
-        case "dockerfile":
-          input.dockerfile = await readDockerfileContents(createValues);
-          break;
-        case "custom": {
-          const image = createValues.customImage.trim();
-          if (!image) {
-            throw new Error("Image is required.");
-          }
-          input.image = image;
-          break;
-        }
-        case "snapshot": {
-          const snapshotName = createValues.snapshotName.trim();
-          if (!snapshotName) {
-            throw new Error("Choose a snapshot.");
-          }
-          input.image = snapshotName;
-          break;
-        }
-        case "preset":
-          input.image = createValues.image;
-          break;
-      }
-    } catch (error) {
-      setCreateError(describeError(error));
-      return;
-    }
-
-    setBusyMessage(
-      input.dockerfile === undefined ? "Creating sandbox…" : "Building image and creating sandbox…",
-    );
-    try {
-      const created = await api.createSandbox(input);
-      void pluginHook("sandbox.created", { sandboxId: created.sandbox.id });
-      let warning: string | null = null;
-      if (created.privateKey) {
-        try {
-          await savePrivateKey(created.sandbox.id, created.privateKey);
-        } catch (error) {
-          warning = `its SSH key could not be saved: ${describeError(error)}`;
-        }
-      } else {
-        warning = "the server returned no SSH private key";
-      }
-
-      const items = await refreshList(false);
-      if (items.some((sandbox) => sandbox.id === created.sandbox.id)) {
-        setSandboxSelection(created.sandbox.id);
-      }
-      setCreateValues(CREATE_DEFAULT);
-      setCreateFocus("image");
-      setImageMenuOpen(false);
-      setImageMenuIndex(0);
-      setSnapshotMenuOpen(false);
-      setSnapshotMenuIndex(0);
-      setSelectedActionId(null);
-      setStack([ROOT_PAGE]);
-      showToast(
-        warning ? "warning" : "success",
-        warning
-          ? `Created ${sandboxLabel(created.sandbox)}, but ${warning}.`
-          : `Created ${sandboxLabel(created.sandbox)}.`,
-      );
-    } catch (error) {
-      setCreateError(describeError(error));
-    } finally {
-      setBusyMessage(null);
-    }
-  }
-
   async function submitResize(): Promise<void> {
     if (!api || page.kind !== "resize" || busyMessage || !resizeValues) {
       return;
@@ -5064,157 +4633,6 @@ export function App() {
       showToast("success", `Updated the lifecycle for ${target.label}.`);
     } catch (error) {
       setLifecycleError(describeError(error));
-    } finally {
-      setBusyMessage(null);
-    }
-  }
-
-  function knownSandboxStatus(): SandboxInfo["status"] | null {
-    if (pageDetails) {
-      return pageDetails.status;
-    }
-    return sandboxes.find((sandbox) => sandbox.id === sandboxId)?.status ?? null;
-  }
-
-  function submitCreateSnapshot(): void {
-    if (!api || page.kind !== "create-snapshot" || busyMessage) {
-      return;
-    }
-    const target = pageSandbox(page);
-    if (!target) {
-      return;
-    }
-    setCreateSnapshotError(null);
-    if (createSnapshotNeedsConfirmation(knownSandboxStatus())) {
-      push({ kind: "confirm-create-snapshot", ...target });
-      setSelectedActionId("back");
-      return;
-    }
-    void performCreateSnapshot();
-  }
-
-  async function performCreateSnapshot(): Promise<void> {
-    if (!api || busyMessage) {
-      return;
-    }
-    const target = pageSandbox(page);
-    if (!target) {
-      return;
-    }
-    setCreateSnapshotError(null);
-    setBusyMessage("Creating snapshot…");
-    try {
-      const refusal = await pluginHook("snapshot.before", { sandboxId: target.id });
-      if (refusal) {
-        setCreateSnapshotError(refusal);
-        return;
-      }
-      const created = await api.createSnapshot(target.id, createSnapshotName, {
-        allowPause: true,
-      });
-      setCreateSnapshotName("");
-      setCreateSnapshotFocus("name");
-      setStack((previous) => {
-        let next = previous;
-        while (next.length > 1) {
-          const top = currentPage(next);
-          if (top.kind !== "create-snapshot" && top.kind !== "confirm-create-snapshot") {
-            break;
-          }
-          next = popPage(next);
-        }
-        return next;
-      });
-      setSelectedActionId(sandboxActionRef.current);
-      showToast("success", `Snapshot ${created.name} created`);
-      void refreshSnapshots(false);
-    } catch (error) {
-      setCreateSnapshotError(describeError(error));
-      if (page.kind === "confirm-create-snapshot") {
-        setSelectedActionId(null);
-        setStack((previous) => popPage(previous));
-      }
-    } finally {
-      setBusyMessage(null);
-    }
-  }
-
-  async function submitNewSnapshot(): Promise<void> {
-    if (!api || page.kind !== "new-snapshot" || busyMessage) {
-      return;
-    }
-    setNewSnapshotError(null);
-
-    const input: RegisterSnapshotInput = { name: newSnapshotValues.name };
-    try {
-      input.name = newSnapshotValues.name.trim();
-      if (!input.name) {
-        throw new Error("Snapshot name is required.");
-      }
-      if (newSnapshotValues.source === "dockerfile") {
-        input.dockerfile = await readDockerfileContents(newSnapshotValues);
-      } else {
-        const image = newSnapshotValues.image.trim();
-        if (!image) {
-          throw new Error("Image reference is required.");
-        }
-        input.image = image;
-      }
-
-      const size = newSnapshotSizeInput(newSnapshotValues);
-      if (size.cpu !== undefined) {
-        input.cpu = size.cpu;
-      }
-      if (size.memoryMB !== undefined) {
-        input.memoryMB = size.memoryMB;
-      }
-      if (size.diskGB !== undefined) {
-        input.diskGB = size.diskGB;
-      }
-    } catch (error) {
-      setNewSnapshotError(describeError(error));
-      return;
-    }
-
-    setBusyMessage(
-      input.dockerfile === undefined
-        ? "Registering snapshot…"
-        : "Building image and registering snapshot…",
-    );
-    try {
-      const created = await api.registerSnapshot(input);
-      const items = await refreshSnapshots(false);
-      if (items.some((snapshot) => snapshot.name === created.name)) {
-        setSnapshotSelection(created.name);
-      }
-      setNewSnapshotValues(NEW_SNAPSHOT_DEFAULT);
-      setNewSnapshotFocus("name");
-      setSelectedActionId(null);
-      setStack([SNAPSHOTS_PAGE]);
-      showToast("success", `Snapshot ${created.name} created`);
-    } catch (error) {
-      setNewSnapshotError(describeError(error));
-    } finally {
-      setBusyMessage(null);
-    }
-  }
-
-  async function performDeleteSnapshot(): Promise<void> {
-    if (page.kind !== "delete-snapshot" || !api) {
-      return;
-    }
-    const name = page.name;
-
-    setBusyMessage(`Deleting snapshot ${name}…`);
-    try {
-      await api.deleteSnapshot(name);
-      setSnapshotDetails(null);
-      setSelectedActionId(null);
-      setStack([SNAPSHOTS_PAGE]);
-      await refreshSnapshots(false);
-      showToast("success", `Deleted snapshot ${name}.`);
-    } catch (error) {
-      showToast("error", describeError(error));
     } finally {
       setBusyMessage(null);
     }
@@ -5429,52 +4847,19 @@ export function App() {
     );
   }
 
-  /** Moves the snapshot-list cursor within the filtered rows, ending on "+ New …". */
-  function moveSnapshotSelection(delta: number): void {
-    const next = Math.min(Math.max(snapshotSelected + delta, 0), visibleSnapshots.length);
-    setSnapshotSelection(
-      next >= visibleSnapshots.length ? NEW_ROW : (visibleSnapshots[next]?.name ?? NEW_ROW),
-    );
-  }
-
   function setCurrentFilter(value: string): void {
-    if (page.kind === "snapshots") {
-      setSnapshotFilter(value);
-    } else {
-      setSandboxFilter(value);
-    }
+    setSandboxFilter(value);
   }
 
   /** Single-letter shortcuts stay out of the way while a text field has focus. */
   function textInputFocused(): boolean {
     switch (page.kind) {
       case "sandboxes":
-      case "snapshots":
         return filterEditing;
       case "account":
         return tokenForm !== null || (createdToken !== null && secretMode === "save-profile");
       case "connect":
         return connectField !== "submit";
-      case "new-sandbox":
-        return (
-          createFocus === "name" ||
-          createFocus === "image-ref" ||
-          createFocus === "image-dockerfile" ||
-          createFocus === "size-cpu" ||
-          createFocus === "size-memory" ||
-          createFocus === "size-disk"
-        );
-      case "new-snapshot":
-        return (
-          newSnapshotFocus === "name" ||
-          newSnapshotFocus === "image-ref" ||
-          newSnapshotFocus === "dockerfile" ||
-          newSnapshotFocus === "cpu" ||
-          newSnapshotFocus === "memory" ||
-          newSnapshotFocus === "disk"
-        );
-      case "create-snapshot":
-        return createSnapshotFocus === "name";
       case "add-ssh-key":
       case "vscode-directory":
         return true;
@@ -5496,39 +4881,6 @@ export function App() {
   }
 
   function insertPastedText(raw: string): void {
-    if (
-      page.kind === "new-sandbox" &&
-      createFocus === "image-dockerfile" &&
-      (createValues.dockerfileMode === "paste" || /[\r\n]/.test(raw))
-    ) {
-      const pasted = raw.replace(/\r\n/g, "\n");
-      setCreateValues((previous) => ({
-        ...previous,
-        dockerfileMode: "paste",
-        dockerfileContents:
-          previous.dockerfileMode === "paste"
-            ? appendText(previous.dockerfileContents, pasted)
-            : pasted,
-      }));
-      return;
-    }
-    if (
-      page.kind === "new-snapshot" &&
-      newSnapshotFocus === "dockerfile" &&
-      (newSnapshotValues.dockerfileMode === "paste" || /[\r\n]/.test(raw))
-    ) {
-      const pasted = raw.replace(/\r\n/g, "\n");
-      setNewSnapshotValues((previous) => ({
-        ...previous,
-        dockerfileMode: "paste",
-        dockerfileContents:
-          previous.dockerfileMode === "paste"
-            ? appendText(previous.dockerfileContents, pasted)
-            : pasted,
-      }));
-      return;
-    }
-
     const text = raw.replace(/[\r\n\t]+/g, " ").trim();
     if (!text) {
       return;
@@ -5541,7 +4893,7 @@ export function App() {
       return;
     }
 
-    if (filterEditing && (page.kind === "sandboxes" || page.kind === "snapshots")) {
+    if (filterEditing && page.kind === "sandboxes") {
       setCurrentFilter(appendText(listFilter, text));
       return;
     }
@@ -5625,58 +4977,6 @@ export function App() {
       setConnectValue(connectField, appendText(connectForm[connectField], text));
       return;
     }
-    if (page.kind === "new-sandbox") {
-      switch (createFocus) {
-        case "image":
-          return;
-        case "image-ref":
-          setCreateValues((previous) => ({
-            ...previous,
-            customImage: appendText(previous.customImage, text),
-          }));
-          return;
-        case "image-dockerfile-mode":
-          return;
-        case "image-dockerfile":
-          setCreateValues((previous) => ({
-            ...previous,
-            dockerfilePath: appendText(previous.dockerfilePath, text),
-          }));
-          return;
-        case "size":
-        case "stop-idle":
-          return;
-        case "size-cpu":
-        case "size-memory": {
-          const key = createFocus === "size-cpu" ? "customCpu" : "customMemoryGB";
-          const merged = `${createValues[key]}${text}`.replace(/[^\d.]/g, "");
-          const [whole = "", ...rest] = merged.split(".");
-          setCreateValues((previous) => ({
-            ...previous,
-            [key]: rest.length > 0 ? `${whole}.${rest.join("")}` : whole,
-          }));
-          return;
-        }
-        case "size-disk": {
-          const digits = text.replace(/\D/g, "");
-          if (digits) {
-            setCreateValues((previous) => ({
-              ...previous,
-              customDiskGB: appendText(previous.customDiskGB, digits),
-            }));
-          }
-          return;
-        }
-        case "name":
-          setCreateValues((previous) => ({
-            ...previous,
-            name: appendText(previous.name, text),
-          }));
-          return;
-        case "submit":
-          return;
-      }
-    }
     if (page.kind === "resize" && resizeValues) {
       if (resizeFocus === "size-cpu" || resizeFocus === "size-memory") {
         const field = resizeFocus === "size-cpu" ? "customCpu" : "customMemoryGB";
@@ -5703,59 +5003,6 @@ export function App() {
         }
       }
       return;
-    }
-    if (page.kind === "create-snapshot") {
-      if (createSnapshotFocus === "name") {
-        setCreateSnapshotName((previous) => appendText(previous, text));
-      }
-      return;
-    }
-    if (page.kind === "new-snapshot") {
-      switch (newSnapshotFocus) {
-        case "name":
-          setNewSnapshotValues((previous) => ({
-            ...previous,
-            name: appendText(previous.name, text),
-          }));
-          return;
-        case "source":
-        case "dockerfile-mode":
-        case "submit":
-          return;
-        case "image-ref":
-          setNewSnapshotValues((previous) => ({
-            ...previous,
-            image: appendText(previous.image, text),
-          }));
-          return;
-        case "dockerfile":
-          setNewSnapshotValues((previous) => ({
-            ...previous,
-            dockerfilePath: appendText(previous.dockerfilePath, text),
-          }));
-          return;
-        case "cpu":
-        case "memory": {
-          const key = newSnapshotFocus === "cpu" ? "cpu" : "memoryGB";
-          const merged = `${newSnapshotValues[key]}${text}`.replace(/[^\d.]/g, "");
-          const [whole = "", ...rest] = merged.split(".");
-          setNewSnapshotValues((previous) => ({
-            ...previous,
-            [key]: rest.length > 0 ? `${whole}.${rest.join("")}` : whole,
-          }));
-          return;
-        }
-        case "disk": {
-          const digits = text.replace(/\D/g, "");
-          if (digits) {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              diskGB: appendText(previous.diskGB, digits),
-            }));
-          }
-          return;
-        }
-      }
     }
     if (page.kind === "open-port" && portForm?.field === "port") {
       const digits = text.replace(/\D/g, "");
@@ -5813,7 +5060,7 @@ export function App() {
       return;
     }
 
-    if (profileSwitcherOpen && (page.kind === "sandboxes" || page.kind === "snapshots")) {
+    if (profileSwitcherOpen && page.kind === "sandboxes") {
       handleProfileSwitcherKey(key);
       return;
     }
@@ -5910,7 +5157,7 @@ export function App() {
       return;
     }
 
-    if (page.kind === "sandboxes" || page.kind === "snapshots") {
+    if (page.kind === "sandboxes") {
       const pressed = actionKey(key);
       if (filterEditing) {
         if (key.name === "escape") {
@@ -5963,11 +5210,7 @@ export function App() {
       }
       if (pressed === "s") {
         key.preventDefault();
-        if (page.kind === "sandboxes") {
-          setSandboxSort((current) => nextSortMode(current, SANDBOX_SORT_MODES));
-        } else {
-          setSnapshotSort((current) => nextSortMode(current, SNAPSHOT_SORT_MODES));
-        }
+        setSandboxSort((current) => nextSortMode(current, SANDBOX_SORT_MODES));
         return;
       }
       if (key.name === "escape" && listFilter.length > 0) {
@@ -5976,19 +5219,11 @@ export function App() {
         return;
       }
       if (key.name === "down" || pressed === "j") {
-        if (page.kind === "sandboxes") {
-          moveSandboxSelection(1);
-        } else {
-          moveSnapshotSelection(1);
-        }
+        moveSandboxSelection(1);
         return;
       }
       if (key.name === "up" || pressed === "k") {
-        if (page.kind === "sandboxes") {
-          moveSandboxSelection(-1);
-        } else {
-          moveSnapshotSelection(-1);
-        }
+        moveSandboxSelection(-1);
         return;
       }
     }
@@ -6411,7 +5646,6 @@ export function App() {
 
     if (
       page.kind === "sandbox" ||
-      page.kind === "snapshot" ||
       page.kind === "ssh-details" ||
       page.kind === "setup-ssh" ||
       page.kind === "ssh-include" ||
@@ -6420,8 +5654,6 @@ export function App() {
       page.kind === "disable-ssh" ||
       page.kind === "reset-ssh" ||
       page.kind === "delete-sandbox" ||
-      page.kind === "delete-snapshot" ||
-      page.kind === "confirm-create-snapshot" ||
       page.kind === "trust-hosts" ||
       page.kind === "forget-host" ||
       page.kind === "kill-session" ||
@@ -6446,81 +5678,6 @@ export function App() {
           return;
         }
         runAction(item.id);
-        return;
-      }
-    }
-
-    if (page.kind === "new-sandbox") {
-      if (imageMenuOpen) {
-        if (key.name === "down" || actionKey(key) === "j") {
-          setImageMenuIndex((index) => nextMenuIndex(IMAGE_MENU_OPTIONS, index, 1));
-          return;
-        }
-        if (key.name === "up" || actionKey(key) === "k") {
-          setImageMenuIndex((index) => nextMenuIndex(IMAGE_MENU_OPTIONS, index, -1));
-          return;
-        }
-        if (key.name === "return" || key.name === "space") {
-          chooseImageOption(imageMenuIndex);
-          return;
-        }
-        if (key.name === "escape") {
-          setImageMenuOpen(false);
-          return;
-        }
-        return;
-      }
-      if (snapshotMenuOpen) {
-        if (key.name === "down" || actionKey(key) === "j") {
-          setSnapshotMenuIndex((index) => nextMenuIndex(snapshotMenuOptions, index, 1));
-          return;
-        }
-        if (key.name === "up" || actionKey(key) === "k") {
-          setSnapshotMenuIndex((index) => nextMenuIndex(snapshotMenuOptions, index, -1));
-          return;
-        }
-        if (key.name === "return" || key.name === "space") {
-          chooseSnapshotOption(snapshotMenuIndex);
-          return;
-        }
-        if (key.name === "escape") {
-          setSnapshotMenuOpen(false);
-          return;
-        }
-        return;
-      }
-      if (
-        createFocus === "image-dockerfile-mode" &&
-        (key.name === "left" || key.name === "right")
-      ) {
-        setCreateValues((previous) => ({
-          ...previous,
-          dockerfileMode: toggleDockerfileMode(previous.dockerfileMode),
-        }));
-        return;
-      }
-      if (
-        key.name === "return" &&
-        createFocus === "image-dockerfile" &&
-        createValues.dockerfileMode === "paste"
-      ) {
-        setCreateValues((previous) => ({
-          ...previous,
-          dockerfileContents: appendText(previous.dockerfileContents, "\n"),
-        }));
-        return;
-      }
-      if (key.name === "down" || key.name === "up") {
-        const delta = key.name === "down" ? 1 : -1;
-        setCreateFocus((current) => nextCreateFocus(createValues, current, delta));
-        return;
-      }
-      if (createFocus === "image" && (key.name === "return" || key.name === "space")) {
-        openImageMenu();
-        return;
-      }
-      if (createFocus === "image-snapshot" && (key.name === "return" || key.name === "space")) {
-        openSnapshotMenu();
         return;
       }
     }
@@ -6576,81 +5733,9 @@ export function App() {
       }
     }
 
-    if (page.kind === "create-snapshot") {
-      if (
-        key.name === "tab" ||
-        key.name === "backtab" ||
-        key.name === "down" ||
-        key.name === "up"
-      ) {
-        const backward =
-          key.name === "backtab" || key.name === "up" || (key.name === "tab" && key.shift);
-        setCreateSnapshotFocus((current) =>
-          nextField(CREATE_SNAPSHOT_FIELDS, current, backward ? -1 : 1),
-        );
-        return;
-      }
-      if (key.name === "return" && createSnapshotFocus !== "submit") {
-        setCreateSnapshotFocus((current) => nextField(CREATE_SNAPSHOT_FIELDS, current, 1));
-        return;
-      }
-    }
-
-    if (page.kind === "new-snapshot") {
-      if (
-        key.name === "tab" ||
-        key.name === "backtab" ||
-        key.name === "down" ||
-        key.name === "up"
-      ) {
-        const backward =
-          key.name === "backtab" || key.name === "up" || (key.name === "tab" && key.shift);
-        setNewSnapshotFocus((current) =>
-          nextNewSnapshotFocus(newSnapshotValues, current, backward ? -1 : 1),
-        );
-        return;
-      }
-      if (newSnapshotFocus === "source" && (key.name === "left" || key.name === "right")) {
-        setNewSnapshotValues((previous) => ({
-          ...previous,
-          source: toggleSnapshotSource(previous.source),
-        }));
-        return;
-      }
-      if (newSnapshotFocus === "dockerfile-mode" && (key.name === "left" || key.name === "right")) {
-        setNewSnapshotValues((previous) => ({
-          ...previous,
-          dockerfileMode: toggleDockerfileMode(previous.dockerfileMode),
-        }));
-        return;
-      }
-      if (
-        key.name === "return" &&
-        newSnapshotFocus === "dockerfile" &&
-        newSnapshotValues.dockerfileMode === "paste"
-      ) {
-        setNewSnapshotValues((previous) => ({
-          ...previous,
-          dockerfileContents: appendText(previous.dockerfileContents, "\n"),
-        }));
-        return;
-      }
-      if (key.name === "return" && newSnapshotFocus !== "submit") {
-        setNewSnapshotFocus((current) => nextNewSnapshotFocus(newSnapshotValues, current, 1));
-        return;
-      }
-    }
-
     if (key.name === "return") {
       if (page.kind === "connect" && connectField !== "submit") {
         setConnectField((previous) => nextField(CONNECT_FIELDS, previous, 1));
-        return;
-      }
-      if (page.kind === "new-sandbox" && createFocus !== "submit") {
-        if (createFocus === "size") {
-          return;
-        }
-        setCreateFocus((current) => nextCreateFocus(createValues, current, 1));
         return;
       }
       if (page.kind === "open-port" && portForm && portForm.field !== "submit") {
@@ -6695,152 +5780,6 @@ export function App() {
       return;
     }
 
-    if (page.kind === "new-sandbox") {
-      if (key.name === "tab" || key.name === "backtab" || (key.name === "tab" && key.shift)) {
-        const delta = key.name === "backtab" || key.shift ? -1 : 1;
-        setCreateFocus((current) => nextCreateFocus(createValues, current, delta));
-        return;
-      }
-
-      if (createFocus === "size") {
-        if (key.name === "left" || key.name === "right") {
-          setCreateValues((previous) => ({
-            ...previous,
-            size: moveSize(previous.size, key.name === "left" ? -1 : 1),
-          }));
-        }
-        return;
-      }
-
-      if (createFocus === "runtime") {
-        if (key.name === "left" || key.name === "right") {
-          setCreateValues((previous) => ({
-            ...previous,
-            runtime: moveRuntimeChoice(
-              previous.runtime,
-              key.name === "left" ? -1 : 1,
-              createRuntimeAvailability,
-            ),
-          }));
-        }
-        return;
-      }
-
-      if (createFocus === "stop-idle") {
-        if (key.name === "left" || key.name === "right") {
-          setCreateValues((previous) => ({
-            ...previous,
-            stopIdle: toggleStopIdle(previous.stopIdle, key.name === "left" ? -1 : 1),
-          }));
-        }
-        return;
-      }
-
-      if (createFocus === "image") {
-        return;
-      }
-
-      if (createFocus === "image-ref") {
-        if (key.name === "backspace" || key.name === "delete") {
-          setCreateValues((previous) => ({
-            ...previous,
-            customImage: removeLastChar(previous.customImage),
-          }));
-          return;
-        }
-        const char = printableChar(key);
-        if (char) {
-          setCreateValues((previous) => ({
-            ...previous,
-            customImage: appendText(previous.customImage, char),
-          }));
-        }
-        return;
-      }
-
-      if (createFocus === "image-dockerfile-mode") {
-        return;
-      }
-
-      if (createFocus === "image-dockerfile") {
-        if (createValues.dockerfileMode === "paste") {
-          if (key.name === "backspace" || key.name === "delete") {
-            setCreateValues((previous) => ({
-              ...previous,
-              dockerfileContents: removeLastChar(previous.dockerfileContents),
-            }));
-            return;
-          }
-          const char = printableChar(key);
-          if (char) {
-            setCreateValues((previous) => ({
-              ...previous,
-              dockerfileContents: appendText(previous.dockerfileContents, char),
-            }));
-          }
-          return;
-        }
-        if (key.name === "backspace" || key.name === "delete") {
-          setCreateValues((previous) => ({
-            ...previous,
-            dockerfilePath: removeLastChar(previous.dockerfilePath),
-          }));
-          return;
-        }
-        const char = printableChar(key);
-        if (char) {
-          setCreateValues((previous) => ({
-            ...previous,
-            dockerfilePath: appendText(previous.dockerfilePath, char),
-          }));
-        }
-        return;
-      }
-
-      const field =
-        createFocus === "size-cpu"
-          ? "customCpu"
-          : createFocus === "size-memory"
-            ? "customMemoryGB"
-            : createFocus === "size-disk"
-              ? "customDiskGB"
-              : createFocus === "name"
-                ? "name"
-                : null;
-      if (!field) {
-        return;
-      }
-
-      if (key.name === "backspace" || key.name === "delete") {
-        setCreateValues((previous) => ({
-          ...previous,
-          [field]: removeLastChar(previous[field]),
-        }));
-        return;
-      }
-
-      const char = printableChar(key);
-      if (!char) {
-        return;
-      }
-      if (field === "customCpu" || field === "customMemoryGB") {
-        const value = createValues[field];
-        if (/^\d$/.test(char) || (char === "." && !value.includes("."))) {
-          setCreateValues((previous) => ({ ...previous, [field]: appendText(value, char) }));
-        }
-      } else if (field === "customDiskGB") {
-        if (/^\d$/.test(char)) {
-          setCreateValues((previous) => ({
-            ...previous,
-            customDiskGB: appendText(previous.customDiskGB, char),
-          }));
-        }
-      } else {
-        setCreateValues((previous) => ({ ...previous, name: appendText(previous.name, char) }));
-      }
-      return;
-    }
-
     if (page.kind === "open-port") {
       if (key.name === "tab" || key.name === "backtab" || (key.name === "tab" && key.shift)) {
         const delta = key.name === "backtab" || key.shift ? -1 : 1;
@@ -6879,139 +5818,6 @@ export function App() {
         );
       }
     }
-
-    if (page.kind === "create-snapshot") {
-      if (createSnapshotFocus !== "name") {
-        return;
-      }
-      if (key.name === "backspace" || key.name === "delete") {
-        setCreateSnapshotName((previous) => removeLastChar(previous));
-        return;
-      }
-      const char = printableChar(key);
-      if (char) {
-        setCreateSnapshotName((previous) => appendText(previous, char));
-      }
-      return;
-    }
-
-    if (page.kind === "new-snapshot") {
-      switch (newSnapshotFocus) {
-        case "source":
-        case "submit":
-          return;
-        case "image-ref": {
-          if (key.name === "backspace" || key.name === "delete") {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              image: removeLastChar(previous.image),
-            }));
-            return;
-          }
-          const char = printableChar(key);
-          if (char) {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              image: appendText(previous.image, char),
-            }));
-          }
-          return;
-        }
-        case "dockerfile-mode":
-          return;
-        case "dockerfile": {
-          if (newSnapshotValues.dockerfileMode === "paste") {
-            if (key.name === "backspace" || key.name === "delete") {
-              setNewSnapshotValues((previous) => ({
-                ...previous,
-                dockerfileContents: removeLastChar(previous.dockerfileContents),
-              }));
-              return;
-            }
-            const char = printableChar(key);
-            if (char) {
-              setNewSnapshotValues((previous) => ({
-                ...previous,
-                dockerfileContents: appendText(previous.dockerfileContents, char),
-              }));
-            }
-            return;
-          }
-          if (key.name === "backspace" || key.name === "delete") {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              dockerfilePath: removeLastChar(previous.dockerfilePath),
-            }));
-            return;
-          }
-          const char = printableChar(key);
-          if (char) {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              dockerfilePath: appendText(previous.dockerfilePath, char),
-            }));
-          }
-          return;
-        }
-        case "cpu":
-        case "memory": {
-          const field = newSnapshotFocus === "cpu" ? "cpu" : "memoryGB";
-          if (key.name === "backspace" || key.name === "delete") {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              [field]: removeLastChar(previous[field]),
-            }));
-            return;
-          }
-          const char = printableChar(key);
-          if (!char) {
-            return;
-          }
-          const value = newSnapshotValues[field];
-          if (/^\d$/.test(char) || (char === "." && !value.includes("."))) {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              [field]: appendText(value, char),
-            }));
-          }
-          return;
-        }
-        case "disk": {
-          if (key.name === "backspace" || key.name === "delete") {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              diskGB: removeLastChar(previous.diskGB),
-            }));
-            return;
-          }
-          const char = printableChar(key);
-          if (char && /^\d$/.test(char)) {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              diskGB: appendText(previous.diskGB, char),
-            }));
-          }
-          return;
-        }
-        case "name": {
-          if (key.name === "backspace" || key.name === "delete") {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              name: removeLastChar(previous.name),
-            }));
-            return;
-          }
-          const char = printableChar(key);
-          if (char) {
-            setNewSnapshotValues((previous) => ({
-              ...previous,
-              name: appendText(previous.name, char),
-            }));
-          }
-          return;
-        }
-      }
-    }
   });
 
   usePaste((event) => {
@@ -7045,7 +5851,7 @@ export function App() {
           ]
         : [["ctrl+]", "detach"]];
     }
-    if (profileSwitcherOpen && (page.kind === "sandboxes" || page.kind === "snapshots")) {
+    if (profileSwitcherOpen && page.kind === "sandboxes") {
       return [
         ["↑/↓", "profile"],
         ["enter", "switch"],
@@ -7106,7 +5912,7 @@ export function App() {
         ["1/2/3", "tabs"],
       ];
     }
-    if (page.kind === "sandboxes" || page.kind === "snapshots") {
+    if (page.kind === "sandboxes") {
       return actionHints(actions, {
         extra: [
           ["↑/↓", "move"],
@@ -7239,95 +6045,6 @@ export function App() {
         },
       );
     }
-    if (page.kind === "create-snapshot") {
-      if (createSnapshotFocus === "submit") {
-        return actionHints(actions, {
-          extra: [
-            ["↑/↓", "field"],
-            ["tab", "next field"],
-          ],
-        });
-      }
-      const extra: ActionHint[] = [
-        ["↑/↓", "field"],
-        ["tab", "next field"],
-      ];
-      extra.push(["enter", "next field"]);
-      return actionHints(
-        actions.filter((action) => action.id !== "submit"),
-        { extra },
-      );
-    }
-    if (page.kind === "new-snapshot") {
-      if (newSnapshotFocus === "submit") {
-        return actionHints(actions, {
-          extra: [
-            ["↑/↓", "field"],
-            ["tab", "next field"],
-          ],
-        });
-      }
-      const extra: ActionHint[] = [
-        ["↑/↓", "field"],
-        ["tab", "next field"],
-      ];
-      if (newSnapshotFocus === "source") {
-        extra.push(["←/→", "source"], ["enter", "next field"]);
-      } else if (newSnapshotFocus === "dockerfile-mode") {
-        extra.push(["←/→", "mode"], ["enter", "next field"]);
-      } else if (
-        newSnapshotFocus === "dockerfile" &&
-        newSnapshotValues.dockerfileMode === "paste"
-      ) {
-        extra.push(["enter", "newline"]);
-      } else {
-        extra.push(["enter", "next field"]);
-      }
-      return actionHints(
-        actions.filter((action) => action.id !== "submit"),
-        { extra },
-      );
-    }
-    if (page.kind === "new-sandbox") {
-      if (imageMenuOpen || snapshotMenuOpen) {
-        return [
-          ["↑/↓", "move"],
-          ["enter", "pick"],
-          ["esc", "close"],
-        ];
-      }
-      if (createFocus === "submit") {
-        return actionHints(actions, {
-          extra: [
-            ["↑/↓", "field"],
-            ["tab", "next field"],
-          ],
-        });
-      }
-      const extra: ActionHint[] = [
-        ["↑/↓", "field"],
-        ["tab", "next field"],
-      ];
-      if (createFocus === "image" || createFocus === "image-snapshot") {
-        extra.push(["enter", "open list"], ["space", "open list"]);
-      } else if (createFocus === "image-dockerfile-mode") {
-        extra.push(["←/→", "mode"], ["enter", "next field"]);
-      } else if (createFocus === "image-dockerfile" && createValues.dockerfileMode === "paste") {
-        extra.push(["enter", "newline"]);
-      } else if (createFocus === "size") {
-        extra.push(["←/→", "preset"]);
-      } else if (createFocus === "runtime") {
-        extra.push(["←/→", "runtime"], ["enter", "next field"]);
-      } else if (createFocus === "stop-idle") {
-        extra.push(["←/→", "idle time"], ["enter", "next field"]);
-      } else {
-        extra.push(["enter", "next field"]);
-      }
-      return actionHints(
-        actions.filter((action) => action.id !== "submit"),
-        { extra },
-      );
-    }
     if (page.kind === "lifecycle") {
       if (lifecycleFocus === "submit") {
         return actionHints(actions, {
@@ -7408,11 +6125,8 @@ export function App() {
     return actionHints(actions, {
       selection:
         page.kind === "sandbox" ||
-        page.kind === "snapshot" ||
         page.kind === "ssh-details" ||
         page.kind === "delete-sandbox" ||
-        page.kind === "delete-snapshot" ||
-        page.kind === "confirm-create-snapshot" ||
         page.kind === "trust-hosts" ||
         page.kind === "kill-session",
     });
@@ -7422,17 +6136,10 @@ export function App() {
     pluginHints,
     actions,
     terminalStatus,
-    imageMenuOpen,
-    snapshotMenuOpen,
-    createFocus,
     protocolMenuOpen,
     visibilityMenuOpen,
     portForm?.field,
     connectField,
-    createSnapshotFocus,
-    newSnapshotFocus,
-    createValues.dockerfileMode,
-    newSnapshotValues.dockerfileMode,
     lifecycleFocus,
     resizeFocus,
     files,
@@ -7451,7 +6158,7 @@ export function App() {
   ]);
 
   const helpGlobalHints = useMemo<ActionHint[]>(() => {
-    if (page.kind === "sandboxes" || page.kind === "snapshots") {
+    if (page.kind === "sandboxes") {
       return [
         ["tab", "switch tab"],
         ["1/2/3", "switch tab"],
@@ -7541,6 +6248,8 @@ export function App() {
           onBack={pop}
           onNavigate={pluginNavigate}
           onTerminal={pluginTerminal}
+          onHome={pluginHome}
+          onOpenSandbox={pluginOpenSandbox}
           onToast={(kind, message) => showToast(kind, message)}
           onQuit={quit}
           onHints={setPluginHints}
@@ -7593,21 +6302,6 @@ export function App() {
           busy={connectBusy}
           error={connectError}
           configPath={configPath}
-        />
-      );
-      break;
-    case "new-sandbox":
-      content = (
-        <CreateScreen
-          values={createValues}
-          focus={createFocus}
-          imageMenuOpen={imageMenuOpen}
-          imageMenuIndex={imageMenuIndex}
-          snapshotMenuOpen={snapshotMenuOpen}
-          snapshotMenuIndex={snapshotMenuIndex}
-          snapshotMenuOptions={snapshotMenuOptions}
-          runtimeAvailability={createRuntimeAvailability}
-          error={createError}
         />
       );
       break;
@@ -7968,82 +6662,6 @@ export function App() {
         />
       );
       break;
-    case "snapshot":
-      content = (
-        <SnapshotDetailsScreen
-          snapshot={snapshotDetails}
-          sandboxes={sandboxes}
-          loading={snapshotDetailsLoading}
-          error={snapshotDetailsError}
-          groups={[{ actions }]}
-          selectedIndex={selectedActionIndex}
-        />
-      );
-      break;
-    case "delete-snapshot":
-      content = (
-        <DeleteSnapshotScreen
-          name={page.name}
-          actions={actions}
-          selectedIndex={selectedActionIndex}
-        />
-      );
-      break;
-    case "new-snapshot":
-      content = (
-        <NewSnapshotScreen
-          values={newSnapshotValues}
-          focus={newSnapshotFocus}
-          error={newSnapshotError}
-        />
-      );
-      break;
-    case "create-snapshot":
-      content = (
-        <CreateSnapshotScreen
-          label={page.label}
-          name={createSnapshotName}
-          focus={createSnapshotFocus}
-          error={createSnapshotError}
-        />
-      );
-      break;
-    case "confirm-create-snapshot":
-      content = (
-        <ConfirmCreateSnapshotScreen
-          label={page.label}
-          actions={actions}
-          selectedIndex={selectedActionIndex}
-        />
-      );
-      break;
-    case "snapshots":
-      content = (
-        <box flexDirection="column" flexGrow={1} flexShrink={1} minHeight={0}>
-          <HomeTabs active="snapshots" />
-          {profileSwitcherOpen ? (
-            <ProfileSwitcherPanel
-              profiles={profiles}
-              index={profileSwitcherIndex}
-              activeProfile={activeProfile}
-              blockedReason={profileBlocked}
-            />
-          ) : (
-            <SnapshotsScreen
-              snapshots={visibleSnapshots}
-              sandboxes={sandboxes}
-              totalCount={snapshots.length}
-              selected={snapshotSelected}
-              filter={snapshotFilter}
-              filterEditing={filterEditing}
-              sort={snapshotSort}
-              loading={snapshotsLoading}
-              error={snapshotsError}
-            />
-          )}
-        </box>
-      );
-      break;
     case "sandboxes":
       content = (
         <box flexDirection="column" flexGrow={1} flexShrink={1} minHeight={0}>
@@ -8105,7 +6723,7 @@ export function App() {
         {content}
         <BusyLine message={busyMessage} frame={SPINNER_FRAMES[spinnerFrame] ?? SPINNER_FRAMES[0]} />
         <KeyHints hints={footerHints} />
-        {page.kind === "sandboxes" || page.kind === "snapshots" ? (
+        {page.kind === "sandboxes" || onSnapshotsTab ? (
           <UsageBar summary={usage} updateVersion={updateNotice?.latestVersion} />
         ) : null}
       </box>

@@ -14,7 +14,7 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import type { LewdevApi } from "@lewdev/core";
+import type { LewdevApi, SnapshotInfo } from "@lewdev/core";
 import { CompanionManager, localCompanionSource, PluginHost } from "@lewdev/host";
 import type { AgentsService, JsonObject, TasksService } from "@lewdev/plugin-api";
 import { serve } from "@lewdev/server";
@@ -98,10 +98,84 @@ const sandboxes = [
   exposedPorts: [],
   lifecycle: {},
 }));
+// Snapshots and new sandboxes live in memory; a new sandbox is another view of this machine.
+type PreviewSandbox = (typeof sandboxes)[number];
+let snapshots: SnapshotInfo[] = [
+  {
+    name: "base",
+    image: "ubuntu:24.04",
+    sourceSandboxID: "sbx_local",
+    createdAt: new Date(Date.now() - 3 * 86400_000).toISOString(),
+    cpu: 2,
+    memoryMB: 4096,
+    diskGB: 20,
+  },
+];
+const snapshotNamed = (name: string) => {
+  const found = snapshots.find((entry) => entry.name === name);
+  if (!found) throw new Error(`There's no snapshot ${name}.`);
+  return found;
+};
 const api = {
   ...local.api,
   listSandboxes: async () => sandboxes,
-  getSandbox: async () => sandboxes[0],
+  getSandbox: async (id: string) => sandboxes.find((entry) => entry.id === id) ?? sandboxes[0],
+  getRuntimeAvailability: async () => ({
+    docker: { state: "available" },
+    gvisor: { state: "off" },
+    firecracker: { state: "unknown" },
+  }),
+  listSnapshots: async () => snapshots,
+  getSnapshot: async (name: string) => snapshotNamed(name),
+  deleteSnapshot: async (name: string) => {
+    snapshotNamed(name);
+    snapshots = snapshots.filter((entry) => entry.name !== name);
+  },
+  createSnapshot: async (id: string, name: string) => {
+    if (snapshots.some((entry) => entry.name === name)) throw new Error(`${name} exists.`);
+    const snapshot = {
+      name,
+      image: "this machine",
+      sourceSandboxID: id,
+      createdAt: new Date().toISOString(),
+      cpu: 2,
+      memoryMB: 4096,
+      diskGB: 20,
+    };
+    snapshots = [...snapshots, snapshot];
+    return snapshot;
+  },
+  registerSnapshot: async (input: { name: string; image?: string }) => {
+    const snapshot = {
+      name: input.name,
+      image: input.image ?? "built from a Dockerfile",
+      sourceSandboxID: "",
+      createdAt: new Date().toISOString(),
+    };
+    snapshots = [...snapshots, snapshot];
+    return snapshot;
+  },
+  createSandbox: async (input: {
+    name?: string;
+    image?: string;
+    cpu?: number;
+    memoryMB?: number;
+    diskGB?: number;
+  }) => {
+    const sandbox: PreviewSandbox = {
+      ...(sandboxes[0] as PreviewSandbox),
+      id: `sbx_${sandboxes.length + 1}`,
+      name: input.name ?? `sandbox-${sandboxes.length + 1}`,
+      image: input.image ?? "a Dockerfile",
+      status: "creating",
+      cpu: input.cpu ?? 4,
+      memoryMB: input.memoryMB ?? 8192,
+      diskGB: input.diskGB ?? 40,
+      createdAt: new Date().toISOString(),
+    };
+    sandboxes.push(sandbox);
+    return { sandbox };
+  },
 } as unknown as LewdevApi;
 
 const pluginDirs: string[] = [];
@@ -127,6 +201,7 @@ const profile = { name: "preview", apiUrl: "https://aerolvm.preview" };
 const host = new PluginHost({
   version: "dev",
   api: api as never,
+  core: api,
   profile,
   env: { XDG_CONFIG_HOME: join(local.root, "config") },
   extraPluginDirs: pluginDirs,

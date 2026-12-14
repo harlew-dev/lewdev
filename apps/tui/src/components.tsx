@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useRef } from "react";
 
 import type { ActionGroup, ActionHint, PageAction } from "./actions";
-import { dockerfilePreviewLines, pastedDockerfileLines } from "./create-form";
 import { shortStatus, truncate } from "./format";
 import { portAddress, portTypeLabel } from "./port-options";
 import { colors, statusColor, statusTint, tints, type ToastTint } from "./theme";
@@ -254,46 +253,6 @@ export function SegmentedRow({
   );
 }
 
-export function DockerfileContents({ contents, active }: { contents: string; active: boolean }) {
-  const lines = dockerfilePreviewLines(contents);
-  const count = pastedDockerfileLines(contents);
-  const occurrences = new Map<string, number>();
-  return (
-    <box flexDirection="column" flexShrink={0}>
-      <box
-        border
-        borderStyle="rounded"
-        borderColor={active ? colors.accent : colors.border}
-        title="Contents"
-        titleColor={active ? colors.accent : colors.muted}
-        backgroundColor={colors.panel}
-        flexDirection="column"
-        flexShrink={0}
-        overflow="hidden"
-        paddingLeft={1}
-        paddingRight={1}
-        paddingTop={1}
-        paddingBottom={1}
-      >
-        {lines.length === 0 ? (
-          <text fg={colors.muted}>paste or type a Dockerfile</text>
-        ) : (
-          lines.map((line) => {
-            const occurrence = occurrences.get(line) ?? 0;
-            occurrences.set(line, occurrence + 1);
-            return (
-              <text key={`${line}:${occurrence}`} fg={colors.text} wrapMode="none">
-                {line.length > 0 ? line : " "}
-              </text>
-            );
-          })
-        )}
-      </box>
-      <text fg={colors.muted}>{plural(count, "line", "lines")}</text>
-    </box>
-  );
-}
-
 export function FormButton({ label, active }: { label: string; active: boolean }) {
   return (
     <box
@@ -459,18 +418,17 @@ export interface HomeTabInfo {
   label: string;
 }
 
-/** Plugin home tabs (and the Plugins tab), after the three built-in ones. */
-export const HomeTabsContext = createContext<HomeTabInfo[]>([]);
-
+/** Shown before plugins load. */
 export const BUILTIN_HOME_TABS: HomeTabInfo[] = [
   { key: "sandboxes", label: "Sandboxes" },
-  { key: "snapshots", label: "Snapshots" },
   { key: "account", label: "Account" },
 ];
 
+/** Every home tab in order: Sandboxes, the built-in views' tabs, Account, then plugins'. */
+export const HomeTabsContext = createContext<HomeTabInfo[]>(BUILTIN_HOME_TABS);
+
 export function HomeTabs({ active }: { active: string }) {
-  const extra = useContext(HomeTabsContext);
-  const tabs = [...BUILTIN_HOME_TABS, ...extra];
+  const tabs = useContext(HomeTabsContext);
   return (
     <box flexDirection="row" flexShrink={0} gap={1}>
       {tabs.map((tab) => {

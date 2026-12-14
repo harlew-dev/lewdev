@@ -83,11 +83,20 @@ export interface DetailView {
   actions?: Action[];
 }
 
+/**
+ * Shows a field only while other fields hold these values: every entry must
+ * match, and an array value matches any of its values. Renderers apply it as
+ * the user types, so a form can switch inputs without a round trip.
+ */
+export type FieldCondition = Record<string, string | boolean | string[]>;
+
 interface FieldBase {
   id: string;
   label: string;
   help?: string;
   required?: boolean;
+  /** A condition, or a list of them of which any may hold. */
+  when?: FieldCondition | FieldCondition[];
 }
 
 export type FormField =
@@ -243,6 +252,23 @@ export function collectActions(view: View): Action[] {
       break;
   }
   return out;
+}
+
+/** Whether a form field shows with these values; see `FieldCondition`. */
+export function fieldVisible(field: FormField, values: FormValues): boolean {
+  if (!field.when) return true;
+  const holds = (condition: FieldCondition) =>
+    Object.entries(condition).every(([id, expected]) => {
+      const value = values[id];
+      if (Array.isArray(expected)) return typeof value === "string" && expected.includes(value);
+      return value === expected;
+    });
+  return Array.isArray(field.when) ? field.when.some(holds) : holds(field.when);
+}
+
+/** The fields of a form that show with these values, in order. */
+export function visibleFields(form: FormView, values: FormValues): FormField[] {
+  return form.fields.filter((field) => fieldVisible(field, values));
 }
 
 /** The items of a list view, flattened across sections. */

@@ -16,6 +16,7 @@ import type {
   TranscriptView,
   View,
 } from "@lewdev/plugin-api";
+import { fieldVisible, visibleFields } from "@lewdev/plugin-api";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -446,7 +447,7 @@ function FormRenderer({ tree, run }: { tree: FormView; run: RunAction }) {
   }, [identity]);
   const submit = async () => {
     const absent = tree.fields.find((field) => {
-      if (!field.required) return false;
+      if (!field.required || !fieldVisible(field, values)) return false;
       const value = values[field.id];
       return value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
     });
@@ -476,7 +477,7 @@ function FormRenderer({ tree, run }: { tree: FormView; run: RunAction }) {
       }}
     >
       <FieldGroup>
-        {tree.fields.map((field) => (
+        {visibleFields(tree, values).map((field) => (
           <FieldControl
             key={field.id}
             field={field}

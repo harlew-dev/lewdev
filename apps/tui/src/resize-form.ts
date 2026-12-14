@@ -6,7 +6,7 @@ import {
   type SizeFormValues,
   SIZE_PRESETS,
   sizePreset,
-} from "./create-form";
+} from "@lewdev/host";
 
 export type ResizeFocus = "size" | "size-cpu" | "size-memory" | "size-disk" | "submit";
 

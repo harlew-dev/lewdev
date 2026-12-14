@@ -46,6 +46,7 @@ export function createPluginHost(options: CreateHostOptions): PluginHost {
   const host = new PluginHost({
     version: HOST_VERSION,
     api: options.api,
+    core: options.api,
     profile: options.profile,
     env,
     extraPluginDirs: extraDirs(env),

@@ -16,7 +16,6 @@ import {
   buildKillSessionActions,
   buildNetworkLimitsActions,
   buildNetworkUsageActions,
-  buildNewSandboxActions,
   buildOpenPortActions,
   buildPortsPageActions,
   buildRemoveCustomDomainActions,
@@ -27,13 +26,7 @@ import {
   buildSandboxPageGroups,
   buildSessionLogActions,
   buildSessionsPageActions,
-  buildCreateSnapshotActions,
-  buildCreateSnapshotConfirmActions,
-  buildNewSnapshotActions,
   buildSetupSshActions,
-  buildSnapshotDeleteActions,
-  buildSnapshotListActions,
-  buildSnapshotPageActions,
   buildSshDetailsActions,
   buildSshDetailsGroups,
   buildSshIncludeActions,
@@ -354,60 +347,6 @@ describe("sandbox list actions", () => {
   });
 });
 
-describe("snapshot actions", () => {
-  test("snapshot list mirrors the sandbox list keys", () => {
-    const actions = buildSnapshotListActions();
-
-    expect(actions.map((entry) => entry.id)).toEqual(["open", "new-snapshot", "connect", "quit"]);
-    expect(shortcuts(actions)).toEqual({
-      open: "enter",
-      "new-snapshot": "n",
-      connect: "c",
-      quit: "q",
-    });
-    expect(actions.find((entry) => entry.id === "new-snapshot")?.label).toBe("New snapshot");
-  });
-
-  test("snapshot page offers boot, delete and back", () => {
-    const actions = buildSnapshotPageActions();
-
-    expect(actions.map((entry) => entry.id)).toEqual([
-      "new-sandbox-from-snapshot",
-      "delete-snapshot",
-      "back",
-    ]);
-    expect(actions.find((entry) => entry.id === "delete-snapshot")?.tone).toBe("error");
-    expect(actions.find((entry) => entry.id === "back")?.key).toBe("esc");
-    expect(actions.filter((entry) => entry.id !== "back").every((entry) => entry.enabled)).toBe(
-      true,
-    );
-  });
-
-  test("snapshot delete confirmation and forms cancel with esc", () => {
-    const confirmation = buildSnapshotDeleteActions();
-    expect(confirmation.map((entry) => entry.id)).toEqual(["confirm-delete-snapshot", "back"]);
-    expect(confirmation.find((entry) => entry.id === "confirm-delete-snapshot")?.tone).toBe(
-      "error",
-    );
-    expect(confirmation.find((entry) => entry.id === "back")?.label).toBe("Cancel");
-
-    for (const actions of [buildNewSnapshotActions(), buildCreateSnapshotActions()]) {
-      expect(actions.find((entry) => entry.id === "submit")?.key).toBe("enter");
-      expect(actions.find((entry) => entry.id === "paste")?.key).toBe("ctrl+v");
-      expect(actions.find((entry) => entry.id === "back")?.key).toBe("esc");
-    }
-  });
-
-  test("create snapshot confirmation offers create and cancel", () => {
-    const actions = buildCreateSnapshotConfirmActions();
-
-    expect(actions.map((entry) => entry.id)).toEqual(["confirm-create-snapshot", "back"]);
-    expect(actions.find((entry) => entry.id === "confirm-create-snapshot")?.key).toBeUndefined();
-    expect(actions.find((entry) => entry.id === "back")?.key).toBe("esc");
-    expect(actions.find((entry) => entry.id === "back")?.label).toBe("Cancel");
-  });
-});
-
 describe("other page actions", () => {
   test("ports page closes the selected port with x", () => {
     const withPort = buildPortsPageActions({ hasPorts: true, hasSelectedPort: true });
@@ -447,7 +386,7 @@ describe("other page actions", () => {
   });
 
   test("form pages submit with enter, paste with ctrl+v and cancel with esc", () => {
-    for (const actions of [buildNewSandboxActions(), buildOpenPortActions()]) {
+    for (const actions of [buildOpenPortActions()]) {
       expect(actions.find((entry) => entry.id === "submit")?.key).toBe("enter");
       expect(actions.find((entry) => entry.id === "paste")?.key).toBe("ctrl+v");
       expect(actions.find((entry) => entry.id === "back")?.key).toBe("esc");

@@ -23,6 +23,7 @@ import type {
   View,
   ViewParams,
 } from "@lewdev/plugin-api";
+import { visibleFields } from "@lewdev/plugin-api";
 
 import { type ActionHint, actionKey } from "../actions";
 import { HomeTabs } from "../components";
@@ -50,6 +51,10 @@ export interface PluginViewScreenProps {
   onBack(): void;
   onNavigate(target: NavigateOutcome): void;
   onTerminal(target: TerminalTarget): void;
+  /** Close every page and show the Sandboxes list. */
+  onHome(): void;
+  /** Show this sandbox's page in place of every open page. */
+  onOpenSandbox(sandboxId: string): void;
   onToast(kind: "success" | "error" | "info", message: string): void;
   onQuit(): void;
   onHints(hints: ActionHint[]): void;
@@ -340,7 +345,7 @@ function ViewBody({ tree, state }: { tree: View; state: RenderState }) {
     case "form":
       return (
         <box flexDirection="column" flexShrink={0} gap={1}>
-          {tree.fields.map((field) => {
+          {visibleFields(tree, state.values).map((field) => {
             const key = `v-field-${field.id}`;
             const active = selected === key;
             const editing = state.editingField === field.id;
@@ -651,7 +656,7 @@ export function PluginViewScreen(props: PluginViewScreenProps) {
   }, [host, pluginId, viewId, paramsKey]);
 
   const tree = snapshot.tree;
-  const stops = useMemo(() => (tree ? selectables(tree) : []), [tree]);
+  const stops = useMemo(() => (tree ? selectables(tree, "v", values) : []), [tree, values]);
   const selectedIndex = Math.max(
     0,
     stops.findIndex((stop) => stop.key === selectedKey),
@@ -758,8 +763,10 @@ export function PluginViewScreen(props: PluginViewScreenProps) {
     if (outcome.error) p.onToast("error", outcome.error);
     if (outcome.toast) p.onToast(toastKind(outcome.toast.tone), outcome.toast.message);
     if (outcome.terminal) p.onTerminal(outcome.terminal);
-    if (outcome.navigate) p.onNavigate(outcome.navigate);
-    if (outcome.back) p.onBack();
+    if (outcome.openSandbox) p.onOpenSandbox(outcome.openSandbox);
+    else if (outcome.home) p.onHome();
+    else if (outcome.navigate) p.onNavigate(outcome.navigate);
+    else if (outcome.back) p.onBack();
   }
 
   async function perform(

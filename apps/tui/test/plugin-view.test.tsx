@@ -97,6 +97,8 @@ async function mount(
         }}
         onNavigate={(target) => events.navigated.push(target)}
         onTerminal={() => {}}
+        onHome={() => {}}
+        onOpenSandbox={() => {}}
         onToast={(_kind, message) => events.toasts.push(message)}
         onQuit={() => {}}
         onHints={() => {}}

@@ -27,6 +27,7 @@ import type {
 import { PLUGIN_HOOKS } from "@lewdev/plugin-api";
 
 import type { HostApi } from "./api.js";
+import type { CoreApi } from "./core-views/api.js";
 import { BUILTIN_ID, BUILTIN_MANIFEST, builtinPlugin, type PluginAdmin } from "./builtin.js";
 import { EventBus, type HostUi, type Toast, UiHub } from "./events.js";
 import { type HostPaths, hostPaths, readJsonFile, safeSegment, writePrivateJson } from "./files.js";
@@ -88,6 +89,8 @@ export interface HostOptions {
   /** lewdev's version, checked against `engines.lewdev`. */
   version: string;
   api: HostApi | null;
+  /** The wider API the built-in pages use; usually the same object as `api`. */
+  core?: CoreApi | null;
   profile: { name: string; apiUrl: string } | null;
   env?: Env;
   /** Plugin folders to load in addition to the lockfile, for tests and `--plugin` dev runs. */
@@ -138,9 +141,12 @@ export class PluginHost {
   readonly events = new EventBus();
   readonly ui = new UiHub();
   readonly version: string;
+  /** The environment config paths come from; tests pass a temporary one. */
+  readonly env: Env;
   readonly profile: { name: string; apiUrl: string } | null;
 
   #api: HostApi | null;
+  #core: CoreApi | null;
   #companions: CompanionProvider | null;
   readonly #extraDirs: string[];
   readonly #hookTimeoutMs: number;
@@ -152,9 +158,11 @@ export class PluginHost {
 
   constructor(options: HostOptions) {
     this.paths = hostPaths(options.env);
+    this.env = options.env ?? process.env;
     this.version = options.version;
     this.profile = options.profile;
     this.#api = options.api;
+    this.#core = options.core ?? null;
     this.#companions = options.companions ?? null;
     this.#extraDirs = options.extraPluginDirs ?? [];
     this.#hookTimeoutMs = options.hookTimeoutMs ?? HOOK_TIMEOUT_MS;
@@ -163,6 +171,11 @@ export class PluginHost {
 
   get api(): HostApi | null {
     return this.#api;
+  }
+
+  /** The API for the built-in pages, or null when lewdev isn't connected. */
+  get core(): CoreApi | null {
+    return this.#core;
   }
 
   setCompanions(provider: CompanionProvider): void {

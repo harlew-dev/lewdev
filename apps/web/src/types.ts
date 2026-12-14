@@ -51,6 +51,8 @@ export interface Outcome {
   terminal?: { sandboxId: string; sessionId?: string };
   toast?: { message: string; tone: Tone };
   back?: boolean;
+  home?: boolean;
+  openSandbox?: string;
   error?: string;
 }
 

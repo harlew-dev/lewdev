@@ -7,15 +7,8 @@ export interface SandboxPageTarget {
 
 export type Page =
   | { kind: "sandboxes" }
-  | { kind: "snapshots" }
   | { kind: "account" }
   | { kind: "connect" }
-  | { kind: "new-sandbox" }
-  | { kind: "new-snapshot" }
-  | { kind: "snapshot"; name: string }
-  | { kind: "delete-snapshot"; name: string }
-  | ({ kind: "create-snapshot" } & SandboxPageTarget)
-  | ({ kind: "confirm-create-snapshot" } & SandboxPageTarget)
   | ({ kind: "sandbox" } & SandboxPageTarget)
   | ({ kind: "resize" } & SandboxPageTarget)
   | ({ kind: "lifecycle" } & SandboxPageTarget)
@@ -66,18 +59,11 @@ export type Page =
     };
 
 export const ROOT_PAGE: Page = { kind: "sandboxes" };
-export const SNAPSHOTS_PAGE: Page = { kind: "snapshots" };
 export const ACCOUNT_PAGE: Page = { kind: "account" };
 
-/** The three home tabs, in the order `tab` visits them. */
-export const HOME_PAGES = [ROOT_PAGE, SNAPSHOTS_PAGE, ACCOUNT_PAGE] as const;
-
-export type HomeTab = (typeof HOME_PAGES)[number]["kind"];
-
-/** Cycles the home tabs. `delta` is 1 for tab, -1 for shift+tab. */
 /** The tab-bar key of a home page, or null for pages that aren't home tabs. */
 export function homeKey(page: Page): string | null {
-  if (page.kind === "sandboxes" || page.kind === "snapshots" || page.kind === "account") {
+  if (page.kind === "sandboxes" || page.kind === "account") {
     return page.kind;
   }
   if (page.kind === "plugin-page" && page.home) {
@@ -94,24 +80,10 @@ export function nextHomeIn(pages: readonly Page[], currentKey: string, delta = 1
   return pages[next] ?? ROOT_PAGE;
 }
 
-export function nextHomePage(current: HomeTab, delta = 1): Page {
-  const index = HOME_PAGES.findIndex((page) => page.kind === current);
-  const base = Math.max(index, 0);
-  const next = (base + delta + HOME_PAGES.length) % HOME_PAGES.length;
-  return HOME_PAGES[next] ?? ROOT_PAGE;
-}
-
 const CRUMB_LABELS: Record<Page["kind"], string | null> = {
   sandboxes: "Sandboxes",
-  snapshots: "Snapshots",
   account: "Account",
   connect: "Connect",
-  "new-sandbox": "New sandbox",
-  "new-snapshot": "New snapshot",
-  snapshot: null,
-  "delete-snapshot": "Delete snapshot",
-  "create-snapshot": "Create snapshot",
-  "confirm-create-snapshot": "Confirm snapshot",
   sandbox: null,
   resize: "Resize",
   lifecycle: "Lifecycle",
@@ -173,13 +145,8 @@ export function pushSandboxScoped(stack: Page[], next: Page): Page[] {
 export function pageSandbox(page: Page): SandboxPageTarget | null {
   switch (page.kind) {
     case "sandboxes":
-    case "snapshots":
     case "account":
     case "connect":
-    case "new-sandbox":
-    case "new-snapshot":
-    case "snapshot":
-    case "delete-snapshot":
     case "plugin-page":
       return null;
     default:
@@ -191,9 +158,6 @@ export function breadcrumbTrail(stack: Page[]): string[] {
   return stack.map((page) => {
     if (page.kind === "sandbox") {
       return page.label;
-    }
-    if (page.kind === "snapshot") {
-      return page.name;
     }
     if (page.kind === "plugin-view" || page.kind === "plugin-page") {
       return page.title;

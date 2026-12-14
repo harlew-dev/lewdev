@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/description-list";
 import { EmptyState, ListSkeleton, Notice } from "@/components/ui/feedback";
 import { Heading } from "@/components/ui/heading";
-import { Icon } from "@/components/ui/icon";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { Inline, Stack } from "@/components/ui/layout";
 import {
   Menu,
@@ -132,6 +132,14 @@ function useOutcome(sandboxId?: string) {
           sandboxId: outcome.terminal.sandboxId,
           ...(outcome.terminal.sessionId ? { sessionId: outcome.terminal.sessionId } : {}),
         });
+        return;
+      }
+      if (outcome.openSandbox) {
+        go({ kind: "sandbox", sandboxId: outcome.openSandbox, tab: "overview" });
+        return;
+      }
+      if (outcome.home) {
+        go({ kind: "sandboxes" });
         return;
       }
       if (outcome.navigate) {
@@ -398,9 +406,24 @@ function useSandboxes() {
   return { sandboxes, error, reload: load };
 }
 
+/** The plugin id of lewdev's own pages, shared with the TUI. */
+const BUILTIN_PLUGIN = "lewdev";
+
+const BUILTIN_ICONS: Record<string, IconName> = { snapshots: "archive" };
+
+/** The built-in New sandbox page, shared with the TUI. */
+const NEW_SANDBOX_HREF = href({
+  kind: "page",
+  pluginId: BUILTIN_PLUGIN,
+  viewId: "new-sandbox",
+  params: {},
+  title: "New sandbox",
+});
+
 function SandboxesPage() {
   const { hello } = useApp();
   const { sandboxes, error, reload } = useSandboxes();
+  const connected = !hello || hello.connected;
   let body: ReactNode;
   if (hello && !hello.connected) {
     body = (
@@ -420,7 +443,13 @@ function SandboxesPage() {
     body = (
       <EmptyState
         title="No sandboxes yet"
-        description="Create one from the lewdev terminal app, then it shows here."
+        description="A sandbox is a small VM you can open a terminal in and run agents on."
+        action={
+          <Button href={NEW_SANDBOX_HREF}>
+            <Icon name="plus" />
+            New sandbox
+          </Button>
+        }
       />
     );
   } else {
@@ -466,7 +495,20 @@ function SandboxesPage() {
   }
   return (
     <Stack gap="xl">
-      <PageHeader title="Sandboxes" description="Every sandbox on this AerolVM profile." />
+      <PageHeader
+        title="Sandboxes"
+        description="Every sandbox on this AerolVM profile."
+        {...(connected && sandboxes?.length
+          ? {
+              actions: (
+                <Button href={NEW_SANDBOX_HREF}>
+                  <Icon name="plus" />
+                  New sandbox
+                </Button>
+              ),
+            }
+          : {})}
+      />
       {body}
     </Stack>
   );
@@ -783,7 +825,11 @@ function AppSidebar({
 }) {
   const isHome = (pluginId: string, viewId: string) =>
     route.kind === "home" && route.pluginId === pluginId && route.viewId === viewId;
-  const homeTabs = hello?.homeTabs ?? [];
+  // The built-in pages (Snapshots, …) sit with Sandboxes; the Plugins page with the plugins.
+  const isBuiltIn = (tab: { pluginId: string; viewId: string }) =>
+    tab.pluginId === BUILTIN_PLUGIN && tab.viewId !== "plugins";
+  const builtInTabs = (hello?.homeTabs ?? []).filter(isBuiltIn);
+  const homeTabs = (hello?.homeTabs ?? []).filter((tab) => !isBuiltIn(tab));
   return (
     <Sidebar>
       <SidebarHeader>
@@ -806,6 +852,16 @@ function AppSidebar({
             <Icon name="server" />
             <SidebarLabel>Sandboxes</SidebarLabel>
           </SidebarLink>
+          {builtInTabs.map((tab) => (
+            <SidebarLink
+              key={tab.viewId}
+              href={href({ kind: "home", pluginId: tab.pluginId, viewId: tab.viewId })}
+              current={isHome(tab.pluginId, tab.viewId)}
+            >
+              <Icon name={BUILTIN_ICONS[tab.viewId] ?? "list"} />
+              <SidebarLabel>{tab.title}</SidebarLabel>
+            </SidebarLink>
+          ))}
         </SidebarGroup>
         {homeTabs.length > 0 ? (
           <SidebarGroup label="Plugins">

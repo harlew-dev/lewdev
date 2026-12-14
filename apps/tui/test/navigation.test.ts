@@ -5,7 +5,6 @@ import {
   backFromTerminal,
   breadcrumbTrail,
   currentPage,
-  nextHomePage,
   pageSandbox,
   type Page,
   popPage,
@@ -13,7 +12,6 @@ import {
   pushSandboxScoped,
   ROOT_PAGE,
   type SandboxPageTarget,
-  SNAPSHOTS_PAGE,
 } from "../src/navigation";
 
 const myBox: SandboxPageTarget = { id: "sb-1", label: "my-box" };
@@ -40,16 +38,9 @@ describe("page stack", () => {
 
   test("reports the sandbox target only for sandbox-scoped pages", () => {
     expect(pageSandbox(ROOT_PAGE)).toBeNull();
-    expect(pageSandbox(SNAPSHOTS_PAGE)).toBeNull();
     expect(pageSandbox({ kind: "connect" })).toBeNull();
     expect(pageSandbox(ACCOUNT_PAGE)).toBeNull();
-    expect(pageSandbox({ kind: "new-sandbox" })).toBeNull();
-    expect(pageSandbox({ kind: "new-snapshot" })).toBeNull();
-    expect(pageSandbox({ kind: "snapshot", name: "base" })).toBeNull();
-    expect(pageSandbox({ kind: "delete-snapshot", name: "base" })).toBeNull();
     expect(pageSandbox({ kind: "sandbox", ...myBox })).toEqual(myBox);
-    expect(pageSandbox({ kind: "create-snapshot", ...myBox })).toEqual(myBox);
-    expect(pageSandbox({ kind: "confirm-create-snapshot", ...myBox })).toEqual(myBox);
     expect(pageSandbox({ kind: "ssh-terminal", ...myBox })).toEqual(myBox);
     expect(pageSandbox({ kind: "sessions", ...myBox })).toEqual(myBox);
     expect(
@@ -97,7 +88,6 @@ describe("breadcrumbs", () => {
 
   test("names every page kind", () => {
     expect(breadcrumbTrail(stackOf({ kind: "connect" }))).toEqual(["Sandboxes", "Connect"]);
-    expect(breadcrumbTrail(stackOf({ kind: "new-sandbox" }))).toEqual(["Sandboxes", "New sandbox"]);
     expect(
       breadcrumbTrail(stackOf({ kind: "sandbox", ...myBox }, { kind: "ssh-details", ...myBox })),
     ).toEqual(["Sandboxes", "my-box", "SSH settings"]);
@@ -153,45 +143,6 @@ describe("breadcrumbs", () => {
 
   test("names the Account tab", () => {
     expect(breadcrumbTrail([ACCOUNT_PAGE])).toEqual(["Account"]);
-  });
-
-  test("cycles the three home tabs in both directions", () => {
-    expect(nextHomePage("sandboxes")).toEqual(SNAPSHOTS_PAGE);
-    expect(nextHomePage("snapshots")).toEqual(ACCOUNT_PAGE);
-    expect(nextHomePage("account")).toEqual(ROOT_PAGE);
-    expect(nextHomePage("sandboxes", -1)).toEqual(ACCOUNT_PAGE);
-    expect(nextHomePage("snapshots", -1)).toEqual(ROOT_PAGE);
-  });
-
-  test("names the snapshot tab and pages", () => {
-    expect(breadcrumbTrail([SNAPSHOTS_PAGE])).toEqual(["Snapshots"]);
-    expect(breadcrumbTrail([SNAPSHOTS_PAGE, { kind: "new-snapshot" }])).toEqual([
-      "Snapshots",
-      "New snapshot",
-    ]);
-    expect(breadcrumbTrail([SNAPSHOTS_PAGE, { kind: "snapshot", name: "base" }])).toEqual([
-      "Snapshots",
-      "base",
-    ]);
-    expect(breadcrumbTrail([SNAPSHOTS_PAGE, { kind: "delete-snapshot", name: "base" }])).toEqual([
-      "Snapshots",
-      "Delete snapshot",
-    ]);
-    expect(
-      breadcrumbTrail([
-        ROOT_PAGE,
-        { kind: "sandbox", ...myBox },
-        { kind: "create-snapshot", ...myBox },
-      ]),
-    ).toEqual(["Sandboxes", "my-box", "Create snapshot"]);
-    expect(
-      breadcrumbTrail([
-        ROOT_PAGE,
-        { kind: "sandbox", ...myBox },
-        { kind: "create-snapshot", ...myBox },
-        { kind: "confirm-create-snapshot", ...myBox },
-      ]),
-    ).toEqual(["Sandboxes", "my-box", "Create snapshot", "Confirm snapshot"]);
   });
 });
 

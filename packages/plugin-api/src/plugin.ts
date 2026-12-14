@@ -212,6 +212,10 @@ export interface ActionResult {
   toast?: { message: string; tone?: Tone };
   /** Close this view and go back. */
   back?: boolean;
+  /** Close every page and return to the home tab it was opened from. */
+  home?: boolean;
+  /** Open this sandbox's page in place of every open page. */
+  openSandbox?: string;
 }
 
 export type ActionHandler<S> = (

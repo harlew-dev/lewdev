@@ -10,6 +10,7 @@ import {
   view,
 } from "@lewdev/plugin-api";
 
+import { coreActions, coreViews } from "./core-views/index.js";
 import type { PluginHost, PluginInfo } from "./host.js";
 import { readLock, writeLock } from "./lockfile.js";
 
@@ -74,7 +75,9 @@ export async function setEnabled(host: PluginHost, id: string, enabled: boolean)
  */
 export function builtinPlugin(host: PluginHost, admin: PluginAdmin = {}): PluginDefinition {
   return {
+    actions: coreActions(),
     views: [
+      ...coreViews(host),
       defineView<{ updates: { id: string; latest: string }[] | null }>({
         id: "plugins",
         title: "Plugins",

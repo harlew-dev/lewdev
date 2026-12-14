@@ -2,7 +2,7 @@ import type { ScrollBoxRenderable } from "@opentui/core";
 import { useEffect, useRef } from "react";
 
 import { Field, FormButton } from "../components";
-import { SIZE_CHOICES, sizePreset } from "../create-form";
+import { SIZE_CHOICES, sizePreset } from "@lewdev/host";
 import { type ResizeFocus, type ResizeFormValues, resizeSummary } from "../resize-form";
 import { colors } from "../theme";
 

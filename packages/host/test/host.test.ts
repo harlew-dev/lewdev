@@ -81,10 +81,14 @@ describe("loading", () => {
     expect((globalThis as { __neederSaw?: string }).__neederSaw).toBe("hello x");
     expect(host.sandboxTabs().map((tab) => tab.viewId)).toEqual(["tab"]);
     expect(host.homeTabs().map((tab) => `${tab.pluginId}:${tab.viewId}`)).toEqual([
+      "lewdev:snapshots",
       "good:broken",
       "lewdev:plugins",
     ]);
-    expect(host.sandboxActions().map((action) => action.contribution.id)).toEqual(["hello"]);
+    expect(host.sandboxActions().map((action) => action.contribution.id)).toEqual([
+      "create-snapshot",
+      "hello",
+    ]);
     expect(host.viewTitle({ pluginId: "good", viewId: "page" }, { item: "7" })).toBe("Item 7");
   });
 

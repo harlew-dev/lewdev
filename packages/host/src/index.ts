@@ -54,3 +54,10 @@ export * from "./archive.js";
 export * from "./installer.js";
 export * from "./registry.js";
 export * from "./companion.js";
+export * from "./core-views/format.js";
+export * from "./core-views/create-form.js";
+export {
+  createSnapshotNeedsConfirmation,
+  newSnapshotSizeInput,
+} from "./core-views/snapshot-form.js";
+export { type CoreApi, SANDBOXES_CHANGED, SNAPSHOTS_CHANGED } from "./core-views/index.js";

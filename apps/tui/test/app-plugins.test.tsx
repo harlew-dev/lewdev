@@ -91,7 +91,22 @@ beforeAll(async () => {
       lifecycle: {},
       tags: {},
     }),
-    listSnapshots: async () => [],
+    listSnapshots: async () => [
+      {
+        name: "golden",
+        image: "ubuntu:24.04",
+        sourceSandboxID: SANDBOX.id,
+        createdAt: SANDBOX.createdAt,
+        cpu: 2,
+      },
+    ],
+    getSnapshot: async (name: string) => ({
+      name,
+      image: "ubuntu:24.04",
+      sourceSandboxID: SANDBOX.id,
+      createdAt: SANDBOX.createdAt,
+      cpu: 2,
+    }),
     whoami: async () => ({ id: "u", email: "", role: "owner" }),
     listApiTokens: async () => [],
     getRuntimeAvailability: async () => ({ runtimes: [] }),
@@ -128,6 +143,41 @@ test("plugin home tabs, the Plugins tab and sandbox entries appear in the app", 
     await frameWith(setup, (frame) => frame.includes("web"));
     setup.mockInput.pressEnter();
     await frameWith(setup, (frame) => frame.includes("Development") && frame.includes("Notes"));
+  } finally {
+    reactRoot.unmount();
+    await setup.dispose();
+  }
+});
+
+test("Snapshots and New sandbox are the built-in views", async () => {
+  const setup = await createTestRenderer({ width: 120, height: 80 });
+  const reactRoot = createRoot(setup.renderer);
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  act(() => {
+    reactRoot.render(<App />);
+  });
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    await frameWith(setup, (frame) => frame.includes("Snapshots") && frame.includes("Plugins"));
+    // Tab 2 is Snapshots, drawn from the shared view.
+    setup.mockInput.pressKey("2");
+    await frameWith(setup, (frame) => frame.includes("› golden") && frame.includes("Newest first"));
+    setup.mockInput.pressEnter();
+    await frameWith(setup, (frame) => frame.includes("New sandbox from snapshot"));
+    setup.mockInput.pressKey("n");
+    await frameWith(
+      setup,
+      (frame) => frame.includes("New sandbox") && frame.includes("The snapshot's size"),
+    );
+    // From the sandbox list, n opens the same form.
+    setup.mockInput.pressEscape();
+    await frameWith(setup, (frame) => frame.includes("Delete snapshot"));
+    setup.mockInput.pressEscape();
+    await frameWith(setup, (frame) => frame.includes("Newest first"));
+    setup.mockInput.pressKey("1");
+    await frameWith(setup, (frame) => frame.includes("+ New sandbox"));
+    setup.mockInput.pressKey("n");
+    await frameWith(setup, (frame) => frame.includes("Stop when idle"));
   } finally {
     reactRoot.unmount();
     await setup.dispose();
