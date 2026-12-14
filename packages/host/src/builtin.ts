@@ -336,7 +336,16 @@ export function builtinPlugin(host: PluginHost, admin: PluginAdmin = {}): Plugin
         title: "Official plugins",
         placement: "page",
         render: async () => {
-          const available = (await admin.browse?.()) ?? [];
+          let available: Awaited<ReturnType<NonNullable<PluginAdmin["browse"]>>>;
+          try {
+            available = (await admin.browse?.()) ?? [];
+          } catch (error) {
+            return view.message({
+              title: "The official plugin list isn't available.",
+              body: error instanceof Error ? error.message : String(error),
+              tone: "warn",
+            });
+          }
           const installed = new Set(host.plugins().map((info) => info.id));
           return view.list({
             title: "Official plugins",

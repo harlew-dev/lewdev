@@ -170,6 +170,13 @@ test("official installs verify the index and checksums, pull in requirements, an
   );
 });
 
+test("browsing before any official plugin is published says so", async () => {
+  // `files` is empty: the plugins release and its index.json don't exist.
+  await expect(installer().browse()).rejects.toThrow(
+    "No official plugins have been published yet.",
+  );
+});
+
 test("a bad index signature or checksum is refused and nothing is installed", async () => {
   await publishOfficial([{ manifest: { id: "tasks", version: "1.0.0" } }]);
   files.set(`${BASE}index.json.sig`, new Uint8Array(64));

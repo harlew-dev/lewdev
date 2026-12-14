@@ -218,10 +218,18 @@ export class Registry {
           "This build has no signing key, so it can't verify official plugins.",
         );
       }
-      const [body, signature] = await Promise.all([
-        this.#get(this.#indexUrl, MAX_METADATA_BYTES, "plugin index"),
-        this.#get(`${this.#indexUrl}.sig`, 1024, "plugin index signature"),
-      ]);
+      // The index first: a missing index means nothing is published yet, which
+      // reads better than the missing signature that would otherwise win the race.
+      let body: Uint8Array;
+      try {
+        body = await this.#get(this.#indexUrl, MAX_METADATA_BYTES, "plugin index");
+      } catch (error) {
+        if (error instanceof RegistryError && error.message.endsWith("wasn't found.")) {
+          throw new RegistryError("No official plugins have been published yet.");
+        }
+        throw error;
+      }
+      const signature = await this.#get(`${this.#indexUrl}.sig`, 1024, "plugin index signature");
       if (!verifySignature(indexMessage(body), signature, this.#indexKey)) {
         throw new RegistryError("The plugin index signature doesn't verify; refusing it.");
       }
