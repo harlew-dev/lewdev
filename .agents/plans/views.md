@@ -106,8 +106,9 @@ Today's screens are hand-written TSX. Two options for each:
 - **Keep it bespoke in both renderers:** the terminal, the file browser, the create-sandbox flow if
   it outgrows forms.
 
-Proposal: new pages use the schema by default; existing pages move when they're touched or when the
-web needs them, starting with the sandbox list and details.
+Decided 2026-12-14: **the web UI clones the whole TUI.** Every built-in page reaches the web, either
+on the view schema or bespoke in both renderers (terminal, file browser). New pages use the schema by
+default.
 
 ## Escape hatch (later)
 

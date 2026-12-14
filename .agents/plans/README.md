@@ -1,6 +1,6 @@
 # lewdev as a development environment
 
-> Status: Phases 1–8 built (uncommitted) · Updated: 2026-12-13
+> Status: Phases 1–8 built (committed on `plugins-and-web-ui`) · Updated: 2026-12-14
 
 lewdev today is a TUI and CLI for AerolVM sandboxes. This plan turns it into a full development
 environment: **plugins** that add tabs, actions and CLI commands; **coding agents** (Claude Code,
@@ -178,13 +178,16 @@ Phases 1–8 are built. Where the code differs from these plans, the code wins:
 1. **Tasks across machines.** A SQLite file on one laptop doesn't follow you to another. Options:
    keep it local until multi-user `serve` exists; sync through a small always-on "home" sandbox; or
    export and import. See [tasks.md](tasks.md#open-questions).
-2. **Keeping a sandbox awake during a long turn.** Legacy found that AerolVM streams don't count
-   as activity, so an idle timeout can stop a sandbox mid-run while lewdev is closed. Does the
-   companion raise the sandbox's idle timeout for the run's length, or does the run ask the host to?
-   That needs an API the companion can't call. See [sandbox-companion.md](sandbox-companion.md#open-questions).
-3. **Credentials in snapshots.** Files pulled from agent-auth land in `~`, so a snapshot captures
-   them. Strip them with a `snapshot.before` hook, or keep credentials in `/run` only? See [agents.md](agents.md#open-questions).
-4. **Built-in pages on the web.** How much of today's TUI moves onto the view schema, so the web
-   gets it free, and how much stays bespoke in both renderers? See [views.md](views.md#built-in-pages).
+2. **Keeping a sandbox awake during a long turn.** _Decided 2026-12-14: no work for now._ AerolVM
+   timers are all off unless set ([lifecycle](https://microvm.aerol.ai/lifecycle/)), and lewdev sets
+   none at create, so a sandbox without its own timers (and no server-wide `SB_IDLE_TIMEOUT_MIN`) runs
+   through a long turn. Only sandboxes the user gave an idle timer are at risk; age timers stop them
+   regardless.
+3. **Credentials in snapshots.** _Decided 2026-12-14: accepted for now._ Pulled credentials stay in
+   `~` and a snapshot captures them. Revisit with a `snapshot.before` hook or `/run` links later.
+4. **Built-in pages on the web.** _Decided 2026-12-14: all of them._ The web UI is a full clone of the
+   TUI: every built-in page (create, delete, resize, lifecycle, snapshots, ports, custom domains,
+   network, sessions, files, SSH, account, audit log) must work on the web too. See
+   [views.md](views.md#built-in-pages).
 5. **A separate signing key for official plugins,** or reuse the release key? [distribution.md](distribution.md)
    proposes a separate one.
